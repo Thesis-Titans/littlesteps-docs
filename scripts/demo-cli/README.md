@@ -47,10 +47,10 @@ node littlesteps-docs/scripts/demo-cli/run-demo.mjs
 | `status [--json]` | Inspect active demo ports (`4000, 5001, 8080, 9099, 5173, 5174`) and connected ADB devices |
 | `stop` | Cleanly stop all processes listening on LittleSteps demo ports |
 | `seed [--mode seeded\|empty] [--seed-file <path>] [--catalog-only]` | Seed Firestore catalogs (`catalog_activities`, `catalog_milestones`, `catalog_rhymes`) and demo family JSON against running emulators |
-| `android connect` | Interactive USB / Wireless Debugging pair & connect helper |
-| `android apk --env <local\|prod>` | Validate config, build arm64 release APK, install via ADB, and launch (`prod` skips local emulators) |
-| `android mirror [--always-on-top] [--fps 60\|90\|120]` | Launch `scrcpy` phone mirroring & laptop control |
-| `android restart-adb` | Restart ADB daemon asynchronously to unfreeze USB/Wi-Fi sockets |
+| `android connect` | Interactive USB / Wireless Debugging pair & connect helper (auto-discovers paired mDNS devices) |
+| `android apk --env <local\|prod>` | Validate config, build arm64 APK, install via ADB, and launch (`prod` skips local emulators) |
+| `android mirror [--always-on-top] [--fps 60\|90\|120]` | Launch supervised `scrcpy` mirroring with auto-reconnect and transport-tuned bitrate |
+| `android restart-adb` | Restart ADB daemon cleanly to unfreeze USB/Wi-Fi sockets |
 
 ### Common One-Liners
 
@@ -81,6 +81,8 @@ node scripts/demo-cli/run-demo.mjs stop
 ```
 
 > **Legacy flag compatibility:** Existing flags (`--doctor`, `--status`, `--stop`, `--restart-adb`, `--all`, `--react`, `--flutter`, `--android`, `--api`, `--install-apk`, `--install-prod-apk`, `--empty`, `--fresh`, `--reset-db`) are automatically mapped to the canonical subcommands above.
+
+> **Android & `scrcpy` stability:** `doctor`, `status`, and `android connect` report `unauthorized` and `offline` phones explicitly. Mirroring uses `8M` over USB or `4M` over Wireless ADB, extends device screen-off timeout while connected (`--screen-off-timeout=1800` when supported), applies WSLg X11/software fallback if Wayland/OpenGL fails, and automatically reconnects unexpected mid-session drops (re-applying `adb reverse` on local emulator sessions). Logs are saved to `/tmp/littlesteps-scrcpy.log`.
 
 ---
 

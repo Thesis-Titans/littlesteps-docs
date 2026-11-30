@@ -22,6 +22,7 @@ function buildOneLiner(scriptPath, opts) {
   const parts = [`node ${rel}`, 'start', opts.target];
   if (opts.data === 'empty') parts.push('--data', 'empty');
   if (opts.db !== 'persist') parts.push('--db', opts.db);
+  if (opts.device) parts.push('-d', opts.device);
   if (opts.adbReverse && opts.target !== 'android') parts.push('--adb-reverse');
   if (opts.wireless) parts.push('--wireless', opts.wireless);
   if (opts.installApkMode === 'local') parts.push('--install-apk', 'local');

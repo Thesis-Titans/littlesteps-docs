@@ -14,7 +14,8 @@ import {
 import {
   applyAdbReverse,
   buildAndInstallApk,
-  detectAdbDevices,
+  connectWirelessDevice,
+  detectAdbDevicesDetailed,
   findAdbBin,
   launchAndroidApp,
   launchScrcpy,
@@ -24,6 +25,7 @@ import {
   getPortPids,
   httpOk,
   installHint,
+  isShuttingDown,
   isValidDeviceSerial,
   isValidFps,
   isValidHostPort,
@@ -65,6 +67,24 @@ export function resolveFlutterRunPlan({ target, device, androidSerial, installAp
   }
 
   return { shouldRunFlutter: true, flutterTargetDevice: requestedDevice };
+}
+
+/**
+ * Builds `flutter run` arguments, automatically wiring `config/local.device.json`
+ * when targeting an Android device directly so it uses `localhost` over `adb reverse`.
+ */
+export function buildFlutterRunArgs({ flutterTargetDevice, flutterDir }) {
+  if (flutterTargetDevice === 'web-server') {
+    return ['run', '-d', 'web-server', '--web-port=5174', '--web-hostname=0.0.0.0'];
+  }
+  const args = ['run', '-d', flutterTargetDevice];
+  if (!DESKTOP_OR_WEB_DEVICES.has(flutterTargetDevice) && flutterDir) {
+    const localDeviceCfg = path.join(flutterDir, 'config', 'local.device.json');
+    if (fs.existsSync(localDeviceCfg)) {
+      args.push('--dart-define-from-file=config/local.device.json');
+    }
+  }
+  return args;
 }
 
 function scaffoldEnvFiles(ws) {
@@ -161,7 +181,10 @@ export async function runStartCommand(ws, opts) {
     ui.step('Installing React dependencies...');
     if (runSync('npm', ['install'], { cwd: ws.reactDir, stdio: 'inherit' }).status !== 0) return EXIT_ERROR;
   }
-  if ((target === 'flutter' || target === 'all') && !fs.existsSync(path.join(ws.flutterDir, '.dart_tool'))) {
+  if (
+    (target === 'flutter' || target === 'all' || installApkMode !== 'none') &&
+    !fs.existsSync(path.join(ws.flutterDir, '.dart_tool'))
+  ) {
     ui.step('Resolving Flutter packages...');
     if (runSync('flutter', ['pub', 'get'], { cwd: ws.flutterDir, stdio: 'inherit' }).status !== 0) return EXIT_ERROR;
   }
@@ -202,6 +225,7 @@ export async function runStartCommand(ws, opts) {
     const spin = createSpinner(noInput);
     spin.start('Starting Firebase Emulators (Auth, Firestore, Functions)...');
     spawnManaged('npx', fbArgs, { cwd: ws.apiDir, env: extraEnv, stdio: ['ignore', logOut, logOut] });
+    fs.closeSync(logOut);
 
     const ready = await waitForHttp(EMULATOR_HEALTH_URL, 45, 1000);
     if (!ready) {
@@ -216,22 +240,65 @@ export async function runStartCommand(ws, opts) {
   const seedConfig = await seedDemoData(ws, { mode: demoDataMode, seedFile: opts.seedFile || '' });
 
   let connectedAndroidSerial = '';
+  const needFlutterAndroidReverse =
+    (target === 'flutter' || target === 'all') &&
+    Boolean(opts.device) &&
+    !DESKTOP_OR_WEB_DEVICES.has(opts.device) &&
+    installApkMode === 'none';
+  const effectiveAdbReverse = Boolean(adbReverse || needFlutterAndroidReverse);
 
   // Android device setup
-  if (adbReverse || installApkMode !== 'none' || startScrcpy) {
+  if (effectiveAdbReverse || installApkMode !== 'none' || startScrcpy) {
     const adb = findAdbBin();
     if (!adb) {
       ui.warn(`[Android] adb not found (${installHint('adb')}). Skipping Android setup.`);
     } else {
-      if (opts.wireless) runSync(adb, ['connect', opts.wireless], { stdio: 'inherit' });
+      let serial = '';
+      let deviceIssues = [];
       const explicitSerial =
         opts.androidSerial ||
         (opts.device && !DESKTOP_OR_WEB_DEVICES.has(opts.device) ? opts.device : '');
-      const devices = await detectAdbDevices();
-      const serial = opts.wireless || explicitSerial || (devices[0]?.serial ?? '');
+
+      if (opts.wireless) {
+        const wirelessRes = await connectWirelessDevice(adb, opts.wireless);
+        if (wirelessRes.output) ui.info(wirelessRes.output);
+        if (wirelessRes.ok) {
+          serial = wirelessRes.serial;
+        }
+        deviceIssues = wirelessRes.issues;
+      } else {
+        const detailed = await detectAdbDevicesDetailed();
+        deviceIssues = detailed.issues;
+        if (explicitSerial) {
+          const matched = detailed.ready.find((d) => d.serial === explicitSerial);
+          if (matched) {
+            serial = matched.serial;
+          } else {
+            const matchedIssue = detailed.issues.find((d) => d.serial === explicitSerial);
+            if (matchedIssue) {
+              ui.warn(`[Android] Device ${matchedIssue.serial} is ${matchedIssue.state}.`);
+            } else {
+              ui.warn(`[Android] Requested device '${explicitSerial}' is not connected.`);
+            }
+          }
+        } else {
+          serial = detailed.ready[0]?.serial ?? '';
+        }
+      }
 
       if (!serial) {
-        ui.warn('[Android] No Android device detected via ADB.');
+        for (const issue of deviceIssues) {
+          if (issue.state === 'unauthorized') {
+            ui.warn(
+              `[Android] Device ${issue.serial} is unauthorized. Unlock phone and tap "Allow USB debugging".`
+            );
+          } else {
+            ui.warn(`[Android] Device ${issue.serial} is ${issue.state}. Replug USB or restart ADB.`);
+          }
+        }
+        if (deviceIssues.length === 0) {
+          ui.warn('[Android] No Android device detected via ADB.');
+        }
         if (target === 'android') {
           ui.info('Connect a phone with: node scripts/demo-cli/run-demo.mjs android connect');
           shutdownManaged(EXIT_ERROR);
@@ -251,13 +318,23 @@ export async function runStartCommand(ws, opts) {
             shutdownManaged(EXIT_ERROR);
             return EXIT_ERROR;
           }
-        } else if (adbReverse) {
-          applyAdbReverse(adb, serial);
+        } else if (effectiveAdbReverse) {
+          const rev = applyAdbReverse(adb, serial);
+          if (!rev.ok && target === 'android') {
+            shutdownManaged(EXIT_ERROR);
+            return EXIT_ERROR;
+          }
         }
 
         if (startScrcpy) {
           if (installApkMode === 'none') launchAndroidApp(adb, serial);
-          launchScrcpy({ serial, fps: scrcpyFps, alwaysOnTop: scrcpyOnTop });
+          launchScrcpy({
+            serial,
+            fps: scrcpyFps,
+            alwaysOnTop: scrcpyOnTop,
+            adbReverse: effectiveAdbReverse,
+            wireless: opts.wireless || '',
+          });
         }
       }
     }
@@ -277,6 +354,7 @@ export async function runStartCommand(ws, opts) {
         cwd: ws.reactDir,
         stdio: ['ignore', viteLog, viteLog],
       });
+      fs.closeSync(viteLog);
       const viteReady = await waitForHttp('http://127.0.0.1:5173', 20, 1000);
       if (!viteReady) {
         spin.stop('Vite dev server failed.');
@@ -299,7 +377,7 @@ export async function runStartCommand(ws, opts) {
   const androidStatusLine =
     connectedAndroidSerial && installApkMode !== 'none'
       ? `Android Device:       ${c.cyan(connectedAndroidSerial)} (APK launched)`
-      : connectedAndroidSerial && adbReverse
+      : connectedAndroidSerial && effectiveAdbReverse
         ? `Android Device:       ${c.cyan(connectedAndroidSerial)} (ADB reverse)`
         : '';
   const summaryLines = [
@@ -326,9 +404,7 @@ export async function runStartCommand(ws, opts) {
 
   // Launch Flutter in foreground when requested
   if (shouldRunFlutter) {
-    const flutterArgs = isFlutterWebServer
-      ? ['run', '-d', 'web-server', '--web-port=5174', '--web-hostname=0.0.0.0']
-      : ['run', '-d', flutterTargetDevice];
+    const flutterArgs = buildFlutterRunArgs({ flutterTargetDevice, flutterDir: ws.flutterDir });
 
     if (isFlutterWebServer) killPort(5174);
     const fl = spawnManaged('flutter', flutterArgs, {
@@ -348,7 +424,14 @@ export async function runStartCommand(ws, opts) {
       })();
     }
 
-    fl.on('exit', () => shutdownManaged(EXIT_OK));
+    fl.on('exit', (code, signal) => {
+      if (code && code !== 0 && !isShuttingDown()) {
+        ui.error(`Flutter exited abnormally (code ${code}${signal ? `, signal ${signal}` : ''}).`);
+        shutdownManaged(EXIT_ERROR);
+      } else {
+        shutdownManaged(EXIT_OK);
+      }
+    });
     await new Promise(() => {});
   } else {
     ui.info('Press Ctrl+C to stop all services cleanly.');

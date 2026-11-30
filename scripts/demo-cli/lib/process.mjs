@@ -6,8 +6,19 @@ import { c } from './ui.mjs';
 // Only .cmd/.bat shims require shell:true on Windows (Node 22+ CVE-2024-27980 compliant).
 const WIN_SHELL_CMDS = new Set(['npm', 'npx', 'flutter', 'firebase', 'where']);
 
-const managedChildren = [];
+const managedChildren = new Set();
+const shutdownHooks = new Set();
 let shuttingDown = false;
+
+export function isShuttingDown() {
+  return shuttingDown;
+}
+
+export function onShutdown(fn) {
+  if (typeof fn !== 'function') return () => {};
+  shutdownHooks.add(fn);
+  return () => shutdownHooks.delete(fn);
+}
 
 export function needsShell(cmd) {
   if (!IS_WIN) return false;
@@ -55,7 +66,10 @@ export function spawnManaged(cmd, args = [], opts = {}) {
     windowsHide: false,
     ...opts,
   });
-  managedChildren.push(child);
+  managedChildren.add(child);
+  child.once('close', () => {
+    managedChildren.delete(child);
+  });
   return child;
 }
 
@@ -185,12 +199,23 @@ export function openBrowser(url) {
 export function shutdownManaged(exitCode = EXIT_OK) {
   if (shuttingDown) return;
   shuttingDown = true;
-  if (managedChildren.length === 0) {
+
+  for (const hook of shutdownHooks) {
+    try {
+      hook();
+    } catch {
+      // Ignore cleanup hook errors during shutdown
+    }
+  }
+  shutdownHooks.clear();
+
+  const activeChildren = [...managedChildren];
+  if (activeChildren.length === 0) {
     process.exit(exitCode);
     return;
   }
   console.log(`\n${c.yellow('Shutting down LittleSteps demo services...')}`);
-  for (const child of managedChildren) {
+  for (const child of activeChildren) {
     if (!child || child.killed || !child.pid) continue;
     if (IS_WIN) {
       runSync('taskkill', ['/PID', String(child.pid), '/T', '/F']);
@@ -204,6 +229,16 @@ export function shutdownManaged(exitCode = EXIT_OK) {
   }
   setTimeout(
     () => {
+      if (!IS_WIN) {
+        for (const child of managedChildren) {
+          if (!child || child.killed || !child.pid || child.exitCode !== null) continue;
+          try {
+            child.kill('SIGTERM');
+          } catch {
+            // Ignore already-exited child
+          }
+        }
+      }
       for (const { port } of DEMO_PORTS) killPort(port);
       console.log(c.green('All services stopped cleanly.'));
       process.exit(exitCode);

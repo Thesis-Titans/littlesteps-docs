@@ -54,7 +54,7 @@ The course evaluates the final project through two primary categories:
 
 ### 3. Server-Side Logic & Data Processing (15 pts)
 - **Modular Express Architecture:** Layered routers, Zod validators, and domain services on Firebase Cloud Functions (2nd Gen, `asia-southeast1`).
-- **Cloud Firestore Persistence:** Caregiver-scoped multi-tenant subcollections (`children`, `plans`, `milestone_observations`, `journal_entries`, `books`, `weekly_summaries`), global seeded catalog collections (`catalog_activities`, `catalog_milestones`, `catalog_rhymes`) with 5-minute TTL caching, and atomic `rate_limits` counters ([Data Model](../../data-model.md)).
+- **Cloud Firestore Persistence:** Caregiver-scoped multi-tenant subcollections (`children`, `plans`, `milestone_observations`, `journal_entries`, `books`), dynamic on-demand weekly summaries computed from `plans` and `milestones`, global seeded catalog collections (`catalog_activities`, `catalog_milestones`, `catalog_rhymes`) with 5-minute TTL caching, and atomic `rate_limits` counters ([Data Model](../../data-model.md)).
 - **BOLA Authorization:** Server-side `child.caregiverId === uid` enforcement returning uniform `404 RESOURCE_NOT_FOUND` on missing or unowned resources ([ADR-003](../../architecture-decisions.md), [Security Safeguards](../../security-privacy-ai.md)).
 
 ### 4. Error Handling & Data Validation (5 pts)
