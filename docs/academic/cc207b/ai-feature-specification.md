@@ -69,15 +69,19 @@ Every AI response passes two automatic server checks before reaching the phone:
 {
   "suggestions": [
     {
-      "activityId": "act-box-tunnel-01",
-      "title": "Cardboard Box Peek-and-Crawl",
-      "whyPicked": "Uses your cardboard box and soft sock for active indoor crawling play."
+      "activityId": "act-003",
+      "title": "Cushion Mountain Crawl",
+      "whyPicked": "Uses your floor pillows and cushions for active indoor crawling play."
     }
   ],
   "source": "ai",
+  "tier": 1,
   "provenance": {
     "badge": "Suggested by AI",
-    "disclaimer": "Everyday play idea only — not a medical or developmental test."
+    "label": null,
+    "model": "gemini-3.5-flash-lite",
+    "reviewed": true,
+    "disclaimer": "Observational play suggestion only. Not developmental assessment."
   }
 }
 ```
@@ -88,15 +92,19 @@ Every AI response passes two automatic server checks before reaching the phone:
 {
   "suggestions": [
     {
-      "activityId": "act-cup-stacking-01",
-      "title": "Cup Stacking and Nesting",
+      "activityId": "act-008",
+      "title": "Stack the Plastic Cups",
       "whyPicked": "Picked from our reviewed activity list for this age and setting."
     }
   ],
   "source": "catalog_fallback",
+  "tier": 3,
   "provenance": {
+    "badge": null,
     "label": "Our picks",
-    "disclaimer": "Everyday play idea only — not a medical or developmental test."
+    "model": null,
+    "reviewed": true,
+    "disclaimer": "Observational play suggestion only. Not developmental assessment."
   }
 }
 ```

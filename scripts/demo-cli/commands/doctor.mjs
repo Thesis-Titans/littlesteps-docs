@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { EXIT_ERROR, EXIT_OK, IS_WSL, REPO_URLS } from '../lib/constants.mjs';
-import { connectAndroidInteractive, detectAdbDevices, findAdbBin, isAdbServerHealthy } from '../lib/adb.mjs';
+import { connectAndroidInteractive, detectAdbDevicesDetailed, findAdbBin, isAdbServerHealthy } from '../lib/adb.mjs';
 import { commandExists, installHint, runProbe } from '../lib/process.mjs';
 import { c, isInteractiveTty, promptOrCancel, ui } from '../lib/ui.mjs';
 
@@ -81,7 +81,7 @@ export async function buildDoctorReport(ws) {
       fs.existsSync(path.join(ws.apiDir, 'scripts', 'seed-catalog.mjs')) &&
       fs.existsSync(path.join(ws.apiDir, 'seed', 'catalog-activities.json'))
   );
-  const devices = await detectAdbDevices();
+  const { ready: devices, issues: deviceIssues } = await detectAdbDevicesDetailed();
   const ok = checks.every((check) => !check.required || check.ok);
 
   return {
@@ -99,6 +99,7 @@ export async function buildDoctorReport(ws) {
     catalogSeedReady,
     geminiConfigured,
     devices,
+    deviceIssues,
   };
 }
 
@@ -145,15 +146,23 @@ export async function runDoctorCommand(ws, { json = false, noInput = false } = {
   }
   ui.note(repoLines.join('\n'), 'Repositories & Backend Readiness');
 
+  const issueLines = (report.deviceIssues || []).map((d) =>
+    d.state === 'unauthorized'
+      ? `[${c.yellow('UNAUTHORIZED')}] ${d.model} (${c.cyan(d.serial)}) — unlock phone & tap "Allow USB debugging"`
+      : `[${c.yellow(d.state.toUpperCase())}] ${d.model} (${c.cyan(d.serial)}) — replug cable or run android restart-adb`
+  );
   const deviceLines =
-    report.devices.length === 0
+    report.devices.length === 0 && issueLines.length === 0
       ? [
           `[${c.yellow('NONE')}] No USB or Wireless ADB device detected`,
           ...(report.wsl
             ? [c.cyan("Tip: In WSL, use 'usbipd wsl attach' in Windows or 'adb connect <ip:port>'.")]
             : []),
         ]
-      : report.devices.map((d) => `[${c.green('DEVICE')}] ${d.model} (${c.cyan(d.serial)})`);
+      : [
+          ...report.devices.map((d) => `[${c.green('DEVICE')}] ${d.model} (${c.cyan(d.serial)})`),
+          ...issueLines,
+        ];
   ui.note(deviceLines.join('\n'), 'Connected Android Devices');
 
   if (isInteractiveTty(noInput) && report.devices.length === 0 && findAdbBin()) {

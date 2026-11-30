@@ -54,7 +54,7 @@ The course evaluates the final project through two primary categories:
 
 ### 3. Server-Side Logic & Data Processing (15 pts)
 - **Modular Express Architecture:** Layered routers, Zod validators, and domain services on Firebase Cloud Functions (2nd Gen, `asia-southeast1`).
-- **Cloud Firestore Persistence:** Caregiver-scoped multi-tenant subcollections (`children`, `plans`, `milestone_observations`, `journal_entries`, `books`, `weekly_summaries`), global seeded catalog collections (`catalog_activities`, `catalog_milestones`, `catalog_rhymes`) with 5-minute TTL caching, and atomic `rate_limits` counters ([Data Model](../../data-model.md)).
+- **Cloud Firestore Persistence:** Caregiver-scoped multi-tenant subcollections (`children`, `plans`, `milestone_observations`, `journal_entries`, `books`), dynamic on-demand weekly summaries computed from `plans` and `milestones`, global seeded catalog collections (`catalog_activities`, `catalog_milestones`, `catalog_rhymes`) with 5-minute TTL caching, and atomic `rate_limits` counters ([Data Model](../../data-model.md)).
 - **BOLA Authorization:** Server-side `child.caregiverId === uid` enforcement returning uniform `404 RESOURCE_NOT_FOUND` on missing or unowned resources ([ADR-003](../../architecture-decisions.md), [Security Safeguards](../../security-privacy-ai.md)).
 
 ### 4. Error Handling & Data Validation (5 pts)
@@ -88,7 +88,7 @@ In addition to the live presentation and demonstration on **December 4, 2026 at 
 - **Introduction:** Early-childhood caregiver problem statement, context, objectives, and scope of the LittleSteps web system and shared backend.
 - **Methods:** System architecture (React 19 + Vite, Express 5 on Firebase Cloud Functions, Cloud Firestore), OpenAPI 3.1 contract design, external REST integrations (Open Library, Open-Meteo, Google Gemini), BOLA/RA 10173 security and privacy methodology, and automated verification strategy.
 - **Results:** Implemented user interfaces and core workflows (FR-01..06), live API integration outputs, 3-layer AI guardrail & fallback behavior, WCAG 2.2 AA accessibility and heuristic audit outcomes, and cloud/emulator verification results.
-- **Discussion:** Key architectural trade-offs, known limitations (session-only offline cache, free-tier AI synthetic-data boundary, pending Docs #3 adviser sign-off), and future roadmap.
+- **Discussion:** Key architectural trade-offs, known limitations (session-only in-memory cache, free-tier AI rate limits, formal ethical clearance), and future roadmap.
 
 ---
 

@@ -26,7 +26,7 @@ A **core feature** is a user-facing flow that takes user input, processes it or 
 |---|---|---|---|---|
 | Minimum core features | 3 | 4 | 5 | 6 |
 
-LittleSteps (5 members, 6 required): child profile, milestone observation prompts, daily activity planning, private journal, learning library, the "This week" reflection and the AI activity helper. That is seven candidates, so one is spare if the instructor judges any of them too thin (the weekly reflection is the most likely to be questioned).
+LittleSteps (5 members, 6 required): child profile, milestone observation prompts, daily activity planning, private journal, learning library, the "This week" reflection, and the AI activity helper (seven user-facing features covering the six required core features).
 
 ### Minimum technical requirements
 
@@ -35,7 +35,7 @@ LittleSteps (5 members, 6 required): child profile, milestone observation prompt
 | a | Proper use of Value, Layout, Interaction and Navigation components, in both the UI/UX design and the code | [UI/UX Design Specification](../../ui-ux-design-specification.md) §9 widget mapping; Topic Coverage Matrix |
 | b | Smooth navigation between screens | Five-tab `NavigationBar`, account sheet, back navigation |
 | c | At least one form with input validation and clear error feedback | Child profile form (J1); also the observation and journal forms |
-| d | Data persistence (local storage or a cloud database such as Firebase) | Firestore through the shared API; local storage for drafts and the dismissed advisory |
+| d | Data persistence (local storage or a cloud database such as Firebase) | Cloud Firestore through the shared API; session-scoped in-memory cache (`LocalDataCache`) for offline reading and dismissed advisory state (`TodayAdvisoryStorage`) |
 | e | Asynchronous operations with visible loading, empty and error states | UI/UX spec §7 state matrix |
 | f | Folders organized by purpose (for example `screens`, `widgets`, `models`, `services`, `assets`), with comments describing each significant part of the code | Organized across `lib/config`, `lib/theme`, `lib/models`, `lib/services`, `lib/utils`, `lib/routing`, `lib/widgets` (including adaptive Material 3 wrappers), and feature `lib/screens` with strict Effective Dart `///` docs (`public_member_api_docs`) |
 
@@ -110,14 +110,14 @@ A self and peer assessment template is distributed the day after the presentatio
 
 Five points are deducted from the project score raw for each calendar day late, up to seven days. Projects more than a week late are not accepted unless the instructor approves.
 
-## 5. LittleSteps Status and Open Items
+## 5. LittleSteps Deliverables Status
 
 | Item | Status |
 |---|---|
-| Six core features, technical requirements, AI criteria | Specified: product scope FR-01 to FR-06, UI/UX spec, Flutter issues #2–#13 |
-| Real or realistic client | **Decided:** Grounded in Iloilo/Western Visayas early-learning families and public Philippine ECCD/DepEd frameworks, validated through informal parent walkthroughs; the separate CIT 246 course simulates an IT Project Management Plan for the CSWDO La Paz–Lapuz District office. |
-| UI follows the prototypes presented earlier | **Done:** Low-fidelity wireframes (`figures/low-fi-*.png`) and high-fidelity Material 3 prototypes (`figures/hi-fi-*.png`) are documented in `software-documentation.md` §ii.2 and aligned with the Flutter implementation. |
-| Course repository to fork | **Done:** Active fork at `Thesis-Titans/CC-207B_26-27_Final-Project` (`BSIT-3A/LittleSteps`); Milestones M1–M4 are complete on `main` with M5 modularization and adaptive layout polish passing `Flutter CI/Analyze and Test`. |
-| Collaboration history | **Active across all 5 members:** Feature branches, pull requests, and reviews from `@markalvincadangin`, `@Justin-Ardena`, `@vincenttamano`, `@Lovelly143`, and `@faithbn` are merged on `main`. |
-| AI Usage Log | **Done:** Maintained in `BSIT-3A/LittleSteps/docs/ai-usage-log.md` and synchronized in `software-documentation.md` §iv. |
-| Documentation package, presentation, reflections | **In final review (M5):** `software-documentation.md` (including Topic Coverage Matrix, AI Usage Log, and all 5 member reflections) and `ai-feature-specification.md` drafted; slides & docs submission due on or before **December 1** (Google Classroom) ahead of the **December 2 (morning)** live presentation and code defense. |
+| Six core features, technical requirements, AI criteria | **Complete:** All core caregiver journeys (FR-01 to FR-06), Material 3 adaptive layouts, and non-diagnostic AI guardrails are implemented and verified |
+| Real or realistic client | **Decided:** Grounded in Iloilo/Western Visayas early-learning families and public Philippine ECCD/DepEd frameworks, validated through informal parent walkthroughs; the separate CIT 246 course simulates an IT Project Management Plan for the CSWDO La Paz–Lapuz District office |
+| UI follows the prototypes presented earlier | **Complete:** Low-fidelity wireframes (`figures/low-fi-*.png`) and high-fidelity Material 3 prototypes (`figures/hi-fi-*.png`) are documented in `software-documentation.md` §ii.2 and aligned with the Flutter implementation |
+| Course repository fork | **Complete:** Active fork at `Thesis-Titans/CC-207B_26-27_Final-Project` (`BSIT-3A/LittleSteps`), synced to `main` and passing `Flutter CI/Analyze and Test` |
+| Collaboration history | **Complete across all 5 members:** Feature branches, pull requests, and reviews from `@markalvincadangin`, `@Justin-Ardena`, `@vincenttamano`, `@Lovelly143`, and `@faithbn` are merged on `main` |
+| AI Usage Log | **Complete:** Maintained in `BSIT-3A/LittleSteps/docs/ai-usage-log.md` and mirrored in `software-documentation.md` §iv |
+| Documentation package, presentation, reflections | **Submission-ready:** `software-documentation.md` (including Topic Coverage Matrix, AI Usage Log, and all 5 member reflections) and `ai-feature-specification.md` prepared for **December 1** Google Classroom submission ahead of the **December 2 (morning)** live presentation and code defense |

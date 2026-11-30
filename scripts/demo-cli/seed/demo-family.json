@@ -51,17 +51,17 @@
       ],
       "books": [
         {
-          "id": "OL45804W",
+          "id": "OL151798W",
           "title": "Goodnight Moon",
           "authors": ["Margaret Wise Brown"],
-          "coverUrl": "https://covers.openlibrary.org/b/id/8225266-M.jpg?default=false",
+          "coverUrl": "https://covers.openlibrary.org/b/id/35556-M.jpg",
           "subjects": ["Bedtime", "Stories in rhyme"]
         },
         {
-          "id": "OL1968368W",
+          "id": "OL52987W",
           "title": "The Very Hungry Caterpillar",
           "authors": ["Eric Carle"],
-          "coverUrl": "https://covers.openlibrary.org/b/id/8231990-M.jpg?default=false",
+          "coverUrl": "https://covers.openlibrary.org/b/id/7835968-M.jpg",
           "subjects": ["Picture books", "Animals", "Counting"]
         }
       ]

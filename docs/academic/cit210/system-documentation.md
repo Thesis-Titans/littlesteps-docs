@@ -128,7 +128,7 @@ All six functional requirements and account privacy controls are live in the Rea
 | Route | Screen | Key Caregiver Capabilities | Primary Endpoints |
 |---|---|---|---|
 | `/today` | `TodayScreen` | Child switcher, planned activities (including custom story/adapted items), quick filters, 1-tap complete with Undo, Weather Hint link to Idea Helper | `GET/POST/PATCH/DELETE /children/:id/plans`, `GET /catalog/weather` |
-| `/explore` | `ExploreScreen` | Segmented tabs (`Activities`, `Storybooks`, `Our Bookshelf`, `Read & Sing Together`), compact Idea Helper banner, age/domain filters, direct `"Adapt"` shortcut, and Story Companion | `GET /catalog/*`, `GET/POST/DELETE /children/:id/books`, `POST /ai/*` |
+| `/explore` | `ExploreScreen` | Segmented tabs (`Activities`, `Storybooks`, `Our Bookshelf`, `Read & Sing Together`), compact Idea Helper banner, age/domain filters, direct `"Adapt"` shortcut, and Story Companion | `GET /catalog/*`, `GET/POST/DELETE /children/:id/books`, `POST /ai/recommendations, /ai/story-activity, /ai/adapt` |
 | `/milestones` | `MilestonesScreen` | Age-band play cues grouped by play area with simple status logging (`Seen on`, `Not seen yet`, `Not sure`) | `GET /catalog/milestones`, `GET/POST/PATCH /children/:id/milestones` |
 | `/journal` | `JournalScreen` | Side-by-side composer and feed for private notes; create, edit, filter by date, and delete safely | `GET/POST/PATCH/DELETE /children/:id/journal` |
 | `/this-week` | `ThisWeekScreen` | Weekly completed/observed counts, 2×2 play area breakdown, and supportive reflection card | `GET /children/:id/summary/weekly` |

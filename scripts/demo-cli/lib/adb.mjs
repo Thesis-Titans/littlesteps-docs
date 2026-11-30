@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,13 +7,17 @@ import { ANDROID_APP_ID, IS_WIN, IS_WSL } from './constants.mjs';
 import {
   commandExists,
   installHint,
+  isShuttingDown,
   isValidHostPort,
+  onShutdown,
   runProbe,
   runSync,
   sleep,
   spawnManaged,
 } from './process.mjs';
 import { c, createSpinner, promptOrCancel, ui } from './ui.mjs';
+
+const scrcpyCapabilitiesCache = new Map();
 
 export function findAdbBin() {
   if (commandExists('adb')) return 'adb';
@@ -36,36 +40,49 @@ export function findAdbBin() {
   return null;
 }
 
-export function isAdbServerHealthy() {
-  const adb = findAdbBin();
-  if (!adb) return false;
-  const probe = runProbe(adb, ['get-state'], 1500);
-  return (
-    probe.status === 0 ||
-    (probe.stderr || '').includes('no devices') ||
-    (probe.stderr || '').includes('device offline')
-  );
+/**
+ * Classifies an ADB serial into `'usb'`, `'wireless'`, or `'mdns'`.
+ */
+export function classifyAdbTransport(serial = '') {
+  if (serial.includes('_adb-tls-connect._tcp')) return 'mdns';
+  if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(serial)) return 'wireless';
+  return 'usb';
 }
 
 /**
- * Asynchronously restarts or starts the ADB daemon without busy-waiting.
+ * Evaluates an `adb get-state` probe result without treating multi-device or
+ * unauthorized-device errors as a crashed daemon.
+ */
+export function isAdbGetStateHealthy(probe) {
+  if (!probe) return false;
+  if (probe.status === 0) return true;
+  return /no devices|device offline|more than one device|unauthorized|recovery|sideload|authorizing/i.test(
+    probe.stderr || ''
+  );
+}
+
+export function isAdbServerHealthy() {
+  const adb = findAdbBin();
+  if (!adb) return false;
+  return isAdbGetStateHealthy(runProbe(adb, ['get-state'], 2000));
+}
+
+/**
+ * Starts or restarts the standard ADB server daemon cleanly.
  */
 export async function ensureAdbServer(forceRestart = false) {
   const adb = findAdbBin();
   if (!adb) return false;
   if (!forceRestart && isAdbServerHealthy()) return true;
 
-  runProbe(adb, ['kill-server'], 2000);
-  if (!IS_WIN) {
-    const child = spawn(adb, ['server', 'nodaemon'], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.unref();
-  } else {
-    runProbe(adb, ['start-server'], 3000);
+  if (forceRestart) {
+    runProbe(adb, ['kill-server'], 2000);
   }
+  spawnSync(adb, ['start-server'], {
+    stdio: 'ignore',
+    windowsHide: true,
+    timeout: 5000,
+  });
 
   for (let i = 0; i < 8; i++) {
     if (isAdbServerHealthy()) return true;
@@ -75,35 +92,122 @@ export async function ensureAdbServer(forceRestart = false) {
 }
 
 /**
+ * Parses `adb devices -l` output into deduplicated online `ready` devices and
+ * non-ready `issues` (`unauthorized`, `offline`, etc.).
+ */
+export function parseAdbDevicesOutput(stdout = '') {
+  const byModel = new Map();
+  const issues = [];
+
+  for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('*') || /^List of devices attached/i.test(trimmed)) {
+      continue;
+    }
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 2) continue;
+
+    const serial = parts[0];
+    const state = parts[1];
+    const modelToken = parts.find((p) => p.startsWith('model:'));
+    const model = modelToken ? modelToken.slice(6) : 'Android';
+    const transport = classifyAdbTransport(serial);
+    const rank = transport === 'usb' ? 1 : transport === 'wireless' ? 2 : 3;
+
+    if (state === 'device') {
+      const existing = byModel.get(model);
+      if (!existing || rank < existing.rank) {
+        byModel.set(model, { serial, state, model, transport, rank });
+      }
+    } else {
+      issues.push({ serial, state, model, transport, rank });
+    }
+  }
+
+  const ready = [...byModel.values()].sort((a, b) => a.rank - b.rank || a.model.localeCompare(b.model));
+  return { ready, issues };
+}
+
+/**
+ * Parses `adb mdns services` output for Android 11+ Wireless Debugging targets.
+ */
+export function parseMdnsServicesOutput(stdout = '') {
+  const services = [];
+  const seen = new Set();
+
+  for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('*') || /^List of discovered/i.test(trimmed)) {
+      continue;
+    }
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 3) continue;
+    const [name, rawType, address] = parts;
+    const type = rawType.replace(/\.$/, '');
+    if (type !== '_adb-tls-connect._tcp') continue;
+    if (!isValidHostPort(address) || seen.has(address)) continue;
+    seen.add(address);
+    services.push({ name, type, address });
+  }
+
+  return services;
+}
+
+/**
+ * Detects ADB devices and separates ready targets from unauthorized/offline issues.
+ */
+export async function detectAdbDevicesDetailed(autoStart = true) {
+  const adb = findAdbBin();
+  if (!adb) return { ready: [], issues: [] };
+
+  let res = runProbe(adb, ['devices', '-l'], 3500);
+  if ((res.status !== 0 || res.error) && autoStart) {
+    await ensureAdbServer(true);
+    res = runProbe(adb, ['devices', '-l'], 3500);
+  }
+  if (res.status !== 0) return { ready: [], issues: [] };
+
+  return parseAdbDevicesOutput(res.stdout);
+}
+
+/**
  * Detects connected ADB devices deduplicated by model (USB > IP:port > mDNS).
  */
 export async function detectAdbDevices(autoStart = true) {
+  const { ready } = await detectAdbDevicesDetailed(autoStart);
+  return ready;
+}
+
+export function discoverMdnsWirelessDevices() {
   const adb = findAdbBin();
   if (!adb) return [];
-  let res = runProbe(adb, ['devices', '-l'], 2500);
-  if ((res.status !== 0 || res.error) && autoStart) {
-    await ensureAdbServer(true);
-    res = runProbe(adb, ['devices', '-l'], 2500);
-  }
+  const res = runProbe(adb, ['mdns', 'services'], 2500);
   if (res.status !== 0) return [];
+  return parseMdnsServicesOutput(res.stdout);
+}
 
-  const byModel = new Map();
-  for (const line of (res.stdout || '').split(/\r?\n/).slice(1)) {
-    const parts = line.trim().split(/\s+/);
-    if (parts.length < 2 || parts[1] !== 'device') continue;
-    const serial = parts[0];
-    const modelToken = parts.find((p) => p.startsWith('model:'));
-    const model = modelToken ? modelToken.slice(6) : 'Android';
-    let rank = 1; // USB
-    if (serial.includes('_adb-tls-connect._tcp')) rank = 3;
-    else if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(serial)) rank = 2;
-
-    const existing = byModel.get(model);
-    if (!existing || rank < existing.rank) {
-      byModel.set(model, { serial, model, rank });
-    }
+/**
+ * Connects to a Wireless Debugging `ip:port` endpoint, clearing stale offline
+ * sockets first and verifying that the target transitions to `device`.
+ */
+export async function connectWirelessDevice(adb, address) {
+  const current = await detectAdbDevicesDetailed(false);
+  if (current.issues.some((d) => d.serial === address && d.state === 'offline')) {
+    runProbe(adb, ['disconnect', address], 2500);
   }
-  return [...byModel.values()].sort((a, b) => a.rank - b.rank || a.model.localeCompare(b.model));
+
+  const res = runProbe(adb, ['connect', address], 5000);
+  const output = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+  const status = await detectAdbDevicesDetailed(false);
+  const matched = status.ready.find((d) => d.serial === address) || null;
+
+  return {
+    ok: Boolean(matched),
+    serial: matched?.serial || '',
+    model: matched?.model || '',
+    issues: status.issues,
+    output,
+  };
 }
 
 export async function connectAndroidInteractive() {
@@ -119,7 +223,7 @@ export async function connectAndroidInteractive() {
         message: 'How would you like to connect your Android phone?',
         options: [
           { value: 'usb', label: 'USB Cable', hint: 'plug in & scan' },
-          { value: 'wireless', label: 'Wireless Debugging (connect)', hint: 'already paired IP:port' },
+          { value: 'wireless', label: 'Wireless Debugging (connect)', hint: 'mDNS auto-detect or IP:port' },
           { value: 'pair', label: 'Wireless Debugging (pair + connect)', hint: 'Android 11+ 6-digit code' },
           { value: 'restart', label: 'Restart ADB Server', hint: 'unfreeze stale USB/Wi-Fi sockets' },
           { value: 'skip', label: 'Skip for now' },
@@ -141,12 +245,26 @@ export async function connectAndroidInteractive() {
       ].join('\n');
       ui.note(checklist, 'USB Setup Checklist');
       await promptOrCancel(clack.confirm({ message: 'Ready to scan for USB device?', initialValue: true }));
-      const found = await detectAdbDevices();
-      if (found.length > 0) {
-        ui.success(`Connected: ${found[0].model} (${c.cyan(found[0].serial)})`);
-        return { serial: found[0].serial, wirelessAddr: '' };
+      const { ready, issues } = await detectAdbDevicesDetailed();
+      if (ready.length > 0) {
+        ui.success(`Connected: ${ready[0].model} (${c.cyan(ready[0].serial)})`);
+        return { serial: ready[0].serial, wirelessAddr: '' };
       }
-      ui.warn('No device detected yet. Check the cable/prompt or try Restart ADB Server.');
+      if (issues.length > 0) {
+        for (const issue of issues) {
+          if (issue.state === 'unauthorized') {
+            ui.warn(
+              `Device ${issue.serial} is unauthorized. Unlock your phone and tap "Allow USB debugging".`
+            );
+          } else {
+            ui.warn(
+              `Device ${issue.serial} is ${issue.state}. Replug the USB cable or choose Restart ADB Server.`
+            );
+          }
+        }
+      } else {
+        ui.warn('No device detected yet. Check the cable/prompt or try Restart ADB Server.');
+      }
       continue;
     }
 
@@ -155,10 +273,10 @@ export async function connectAndroidInteractive() {
       s.start('Restarting ADB daemon...');
       await ensureAdbServer(true);
       await sleep(1000);
-      const found = await detectAdbDevices(false);
-      s.stop(found.length > 0 ? `Discovered ${found[0].model} (${found[0].serial})` : 'ADB daemon restarted.');
-      if (found.length > 0) {
-        return { serial: found[0].serial, wirelessAddr: '' };
+      const { ready } = await detectAdbDevicesDetailed(false);
+      s.stop(ready.length > 0 ? `Discovered ${ready[0].model} (${ready[0].serial})` : 'ADB daemon restarted.');
+      if (ready.length > 0) {
+        return { serial: ready[0].serial, wirelessAddr: '' };
       }
       continue;
     }
@@ -183,31 +301,61 @@ export async function connectAndroidInteractive() {
     }
 
     if (mode === 'wireless' || mode === 'pair') {
-      ui.info('On phone: Settings → Developer options → Wireless debugging (main screen IP & port)');
-      const addr = await promptOrCancel(
-        clack.text({
-          message: 'Connect IP:port:',
-          placeholder: '192.168.10.1:44775',
-          validate: (v) => (!isValidHostPort(v.trim()) ? 'Enter valid IP:port (e.g. 192.168.10.1:44775)' : undefined),
-        })
-      );
-      const trimmed = addr.trim();
-      runSync(adb, ['connect', trimmed], { stdio: 'inherit' });
-      const found = await detectAdbDevices();
-      const matched = found.find((d) => d.serial === trimmed) || found[0];
-      if (matched) {
-        ui.success(`Connected: ${matched.model} (${c.cyan(matched.serial)})`);
-        return { serial: matched.serial, wirelessAddr: trimmed };
+      let targetAddr = '';
+      const discovered = discoverMdnsWirelessDevices();
+      if (discovered.length > 0) {
+        const picked = await promptOrCancel(
+          clack.select({
+            message: 'Select discovered Wireless Debugging device or enter manually:',
+            options: [
+              ...discovered.map((svc) => ({
+                value: svc.address,
+                label: svc.address,
+                hint: svc.name,
+              })),
+              { value: '__manual__', label: 'Enter IP:port manually' },
+            ],
+            initialValue: discovered[0].address,
+          })
+        );
+        if (picked !== '__manual__') targetAddr = picked;
       }
-      ui.warn(`Could not verify connection to ${trimmed}. Check IP/port and Wi-Fi network.`);
+
+      if (!targetAddr) {
+        ui.info('On phone: Settings → Developer options → Wireless debugging (main screen IP & port)');
+        const addr = await promptOrCancel(
+          clack.text({
+            message: 'Connect IP:port:',
+            placeholder: '192.168.10.1:44775',
+            validate: (v) => (!isValidHostPort(v.trim()) ? 'Enter valid IP:port (e.g. 192.168.10.1:44775)' : undefined),
+          })
+        );
+        targetAddr = addr.trim();
+      }
+
+      const res = await connectWirelessDevice(adb, targetAddr);
+      if (res.output) ui.info(res.output);
+      if (res.ok) {
+        ui.success(`Connected: ${res.model} (${c.cyan(res.serial)})`);
+        return { serial: res.serial, wirelessAddr: targetAddr };
+      }
+      ui.warn(`Could not verify online connection to ${targetAddr}. Check IP/port and Wi-Fi network.`);
     }
   }
 }
 
 export function applyAdbReverse(adb, serial) {
-  runSync(adb, ['-s', serial, 'reverse', 'tcp:5001', 'tcp:5001']);
-  runSync(adb, ['-s', serial, 'reverse', 'tcp:9099', 'tcp:9099']);
+  for (const port of ['5001', '9099']) {
+    const res = runSync(adb, ['-s', serial, 'reverse', `tcp:${port}`, `tcp:${port}`]);
+    if (res.status !== 0) {
+      const detail = `${res.stderr || ''}\n${res.stdout || ''}`.trim() || `exit code ${res.status}`;
+      const error = `ADB reverse failed for tcp:${port} on ${serial}: ${detail}`;
+      ui.warn(`[Android] ${error}`);
+      return { ok: false, error };
+    }
+  }
   ui.success(`[Android] ADB reverse active on ${serial} (ports 5001 & 9099).`);
+  return { ok: true };
 }
 
 export function clearAdbReverse(adb, serial) {
@@ -215,7 +363,7 @@ export function clearAdbReverse(adb, serial) {
 }
 
 export function launchAndroidApp(adb, serial) {
-  runSync(adb, [
+  const res = runSync(adb, [
     '-s',
     serial,
     'shell',
@@ -226,10 +374,83 @@ export function launchAndroidApp(adb, serial) {
     'android.intent.category.LAUNCHER',
     '1',
   ]);
+  const output = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+  if (res.status !== 0 || output.includes('No activities found')) {
+    ui.warn(
+      `[Android] Could not launch ${ANDROID_APP_ID} on ${serial}. Install the APK first with: node scripts/demo-cli/run-demo.mjs android apk --env local`
+    );
+    return false;
+  }
+  return true;
 }
 
 /**
- * Validates the target dart-define config file, builds the arm64 release APK,
+ * Probes `scrcpy --help` once per binary to check optional flag support.
+ */
+export function detectScrcpyCapabilities(scrcpyBin = 'scrcpy') {
+  if (scrcpyCapabilitiesCache.has(scrcpyBin)) {
+    return scrcpyCapabilitiesCache.get(scrcpyBin);
+  }
+  const probe = runProbe(scrcpyBin, ['--help'], 3000);
+  const helpText = `${probe.stdout || ''}\n${probe.stderr || ''}`;
+  const caps = {
+    supportsScreenOffTimeout: helpText.includes('--screen-off-timeout'),
+    supportsRenderDriver: helpText.includes('--render-driver'),
+  };
+  scrcpyCapabilitiesCache.set(scrcpyBin, caps);
+  return caps;
+}
+
+/**
+ * Builds scrcpy CLI arguments tuned to the active transport (`usb` vs `wireless`/`mdns`).
+ */
+export function buildScrcpyArgs({
+  serial,
+  fps = '60',
+  alwaysOnTop = false,
+  transport,
+  supportsScreenOffTimeout = false,
+  renderDriver = '',
+}) {
+  const resolvedTransport = transport || classifyAdbTransport(serial);
+  const bitrate = resolvedTransport === 'wireless' || resolvedTransport === 'mdns' ? '4M' : '8M';
+  const args = [
+    '-s',
+    serial,
+    '--window-title',
+    'LittleSteps — Android',
+    '--stay-awake',
+    `--max-fps=${fps}`,
+    '--max-size=1080',
+    `--video-bit-rate=${bitrate}`,
+    '--video-codec=h264',
+    '--no-audio',
+  ];
+  if (supportsScreenOffTimeout) args.push('--screen-off-timeout=1800');
+  if (alwaysOnTop) args.push('--always-on-top');
+  if (renderDriver) args.push(`--render-driver=${renderDriver}`);
+  return args;
+}
+
+function readLogTail(logPath, byteOffset = 0, maxLines = 4) {
+  try {
+    if (!fs.existsSync(logPath)) return '';
+    const raw = fs.readFileSync(logPath);
+    const slice = byteOffset > 0 && raw.length > byteOffset ? raw.subarray(byteOffset) : raw;
+    return slice
+      .toString('utf8')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(-maxLines)
+      .join(' | ');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Validates the target dart-define config file, builds the arm64 APK,
  * installs it on the given ADB serial, and launches the app.
  */
 export function buildAndInstallApk({ adb, serial, flutterDir, envMode }) {
@@ -274,34 +495,228 @@ export function buildAndInstallApk({ adb, serial, flutterDir, envMode }) {
   if (envMode === 'prod') {
     clearAdbReverse(adb, serial);
   } else {
-    applyAdbReverse(adb, serial);
+    const rev = applyAdbReverse(adb, serial);
+    if (!rev.ok) return { ok: false, error: rev.error };
   }
   launchAndroidApp(adb, serial);
   ui.success(`[Android] Installed and launched (${envMode === 'prod' ? 'live Firebase' : 'local emulator'}).`);
   return { ok: true };
 }
 
-export function launchScrcpy({ serial, fps = '60', alwaysOnTop = false }) {
-  if (!commandExists('scrcpy')) {
+/**
+ * Launches `scrcpy` under a supervisor loop that applies WSLg X11/software
+ * rendering fallbacks when needed, preserves diagnostics in `/tmp/littlesteps-scrcpy.log`,
+ * and automatically reconnects unexpected mid-session drops.
+ */
+export function launchScrcpy({
+  serial,
+  fps = '60',
+  alwaysOnTop = false,
+  adbReverse = false,
+  wireless = '',
+  autoReconnect = true,
+  maxConsecutiveFastFailures = 5,
+  _deps = {},
+}) {
+  const deps = {
+    adbBin: 'adbBin' in _deps ? _deps.adbBin : findAdbBin(),
+    commandExists: _deps.commandExists || commandExists,
+    spawnManaged: _deps.spawnManaged || spawnManaged,
+    detectAdbDevicesDetailed: _deps.detectAdbDevicesDetailed || detectAdbDevicesDetailed,
+    connectWirelessDevice: _deps.connectWirelessDevice || connectWirelessDevice,
+    applyAdbReverse: _deps.applyAdbReverse || applyAdbReverse,
+    sleep: _deps.sleep || sleep,
+    isShuttingDown: _deps.isShuttingDown || isShuttingDown,
+    onShutdown: _deps.onShutdown || onShutdown,
+    detectScrcpyCapabilities: _deps.detectScrcpyCapabilities || detectScrcpyCapabilities,
+    logPath: _deps.logPath || path.join(os.tmpdir(), 'littlesteps-scrcpy.log'),
+  };
+
+  if (!deps.commandExists('scrcpy')) {
     ui.warn(`[Android] scrcpy is not installed. Install with: ${installHint('scrcpy')}`);
-    return false;
+    return {
+      launched: false,
+      done: Promise.resolve({ reason: 'missing-binary', exitCode: 1 }),
+      stop: () => {},
+      logPath: deps.logPath,
+    };
   }
-  const scArgs = [
-    '-s',
-    serial,
-    '--window-title',
-    'LittleSteps — Android',
-    '--stay-awake',
-    `--max-fps=${fps}`,
-    '--max-size=1080',
-    '--video-bit-rate=12M',
-    '--video-codec=h264',
-    '--no-audio',
-  ];
-  if (alwaysOnTop) scArgs.push('--always-on-top');
-  const logPath = path.join(os.tmpdir(), 'littlesteps-scrcpy.log');
-  const scLog = fs.openSync(logPath, 'w');
-  spawnManaged('scrcpy', scArgs, { stdio: ['ignore', scLog, scLog] });
-  ui.success(`[Android] scrcpy launched (${fps} fps, 1080p) for ${serial}.`);
-  return true;
+
+  const caps = deps.detectScrcpyCapabilities('scrcpy');
+  const backoffMs = [2000, 3000, 5000, 5000, 8000];
+  let stopped = false;
+  let activeSerial = serial;
+  let activeModel = '';
+  let activeChild = null;
+  let renderDriver = '';
+  let useX11Fallback = false;
+  let appliedDisplayFallback = false;
+
+  const stop = () => {
+    stopped = true;
+    if (activeChild && !activeChild.killed && activeChild.pid) {
+      if (IS_WIN) {
+        runSync('taskkill', ['/PID', String(activeChild.pid), '/T', '/F']);
+      } else {
+        try {
+          activeChild.kill('SIGINT');
+        } catch {
+          // Ignore already-exited child
+        }
+      }
+    }
+  };
+
+  const unregisterShutdown = deps.onShutdown(() => {
+    stop();
+  });
+
+  const spawnAttempt = (appendLog) => {
+    const transport = classifyAdbTransport(activeSerial);
+    const scArgs = buildScrcpyArgs({
+      serial: activeSerial,
+      fps,
+      alwaysOnTop,
+      transport,
+      supportsScreenOffTimeout: caps.supportsScreenOffTimeout,
+      renderDriver: caps.supportsRenderDriver ? renderDriver : '',
+    });
+
+    let startByteOffset = 0;
+    let spawnOpts = { stdio: 'ignore' };
+    let fdToClose = null;
+    try {
+      if (appendLog && fs.existsSync(deps.logPath)) {
+        startByteOffset = fs.statSync(deps.logPath).size;
+        fs.appendFileSync(deps.logPath, `\n--- Reconnect ${new Date().toISOString()} (${activeSerial}) ---\n`);
+        startByteOffset = fs.statSync(deps.logPath).size;
+      }
+      fdToClose = fs.openSync(deps.logPath, appendLog ? 'a' : 'w');
+      spawnOpts = { stdio: ['ignore', fdToClose, fdToClose] };
+    } catch {
+      fdToClose = null;
+    }
+
+    if (useX11Fallback) {
+      spawnOpts.env = { ...process.env, SDL_VIDEODRIVER: 'x11' };
+    }
+
+    const child = deps.spawnManaged('scrcpy', scArgs, spawnOpts);
+    if (fdToClose !== null) {
+      try {
+        fs.closeSync(fdToClose);
+      } catch {
+        // Ignore close error
+      }
+    }
+    return { child, startByteOffset, startedAt: Date.now() };
+  };
+
+  const initial = spawnAttempt(false);
+  activeChild = initial.child;
+
+  const initialTransport = classifyAdbTransport(activeSerial);
+  const initialBitrate = initialTransport === 'wireless' || initialTransport === 'mdns' ? '4M' : '8M';
+  ui.success(`[Android] scrcpy launched (${fps} fps, 1080p, ${initialBitrate}) for ${activeSerial}.`);
+
+  const done = (async () => {
+    let current = initial;
+    let consecutiveFastFailures = 0;
+
+    try {
+      while (true) {
+        const exitCode = await new Promise((resolve) => {
+          current.child.once('exit', (code) => resolve(code ?? 0));
+          current.child.once('error', () => resolve(1));
+        });
+        activeChild = null;
+
+        if (stopped || deps.isShuttingDown()) {
+          return { reason: 'stopped', exitCode: 0 };
+        }
+
+        if (exitCode === 0) {
+          ui.info('[Android] scrcpy window closed.');
+          return { reason: 'user-closed', exitCode: 0 };
+        }
+
+        const uptimeMs = Date.now() - current.startedAt;
+        const tail = readLogTail(deps.logPath, current.startByteOffset);
+        ui.warn(
+          `[Android] scrcpy exited unexpectedly (code ${exitCode}${tail ? `: ${tail}` : ''}). See ${deps.logPath}`
+        );
+
+        // On Linux/WSLg, retry fast Wayland/OpenGL startup failures under X11/software rendering.
+        if (!IS_WIN && !appliedDisplayFallback && uptimeMs < 5000 && tail) {
+          const hasWaylandOrSdlErr = /wayland|SDL_VIDEODRIVER|OpenGL|EGL|renderer|GL context/i.test(tail);
+          if (hasWaylandOrSdlErr) {
+            appliedDisplayFallback = true;
+            if (!process.env.SDL_VIDEODRIVER) useX11Fallback = true;
+            if (/OpenGL|EGL|renderer|GL context/i.test(tail)) renderDriver = 'software';
+            ui.step('[Android] Retrying scrcpy with X11/software rendering fallback...');
+            current = spawnAttempt(true);
+            activeChild = current.child;
+            continue;
+          }
+        }
+
+        if (!autoReconnect) {
+          return { reason: 'failed', exitCode };
+        }
+
+        if (uptimeMs >= 15000) {
+          consecutiveFastFailures = 0;
+        } else {
+          consecutiveFastFailures += 1;
+        }
+
+        if (consecutiveFastFailures >= maxConsecutiveFastFailures) {
+          ui.error(`[Android] scrcpy failed ${consecutiveFastFailures} times quickly; stopping auto-reconnect.`);
+          return { reason: 'max-retries', exitCode };
+        }
+
+        const waitMs = backoffMs[Math.min(consecutiveFastFailures, backoffMs.length) - 1] || 5000;
+        ui.step(`[Android] Attempting scrcpy reconnect in ${Math.round(waitMs / 1000)}s...`);
+        await deps.sleep(waitMs);
+        if (stopped || deps.isShuttingDown()) {
+          return { reason: 'stopped', exitCode: 0 };
+        }
+
+        if (wireless && deps.adbBin) {
+          const wirelessRes = await deps.connectWirelessDevice(deps.adbBin, wireless);
+          if (!wirelessRes.ok) {
+            ui.warn(`[Android] Wireless target ${wireless} still offline; waiting for next reconnect attempt.`);
+            continue;
+          }
+          activeSerial = wirelessRes.serial;
+          activeModel = wirelessRes.model || activeModel;
+        } else {
+          const { ready } = await deps.detectAdbDevicesDetailed(false);
+          const match =
+            ready.find((d) => d.serial === activeSerial) ||
+            (activeModel ? ready.find((d) => d.model === activeModel) : null) ||
+            (ready.length === 1 ? ready[0] : null);
+          if (match) {
+            activeSerial = match.serial;
+            activeModel = match.model || activeModel;
+          } else {
+            ui.warn('[Android] Phone still offline; waiting for next reconnect attempt.');
+            continue;
+          }
+        }
+
+        if (adbReverse && deps.adbBin) {
+          deps.applyAdbReverse(deps.adbBin, activeSerial);
+        }
+
+        current = spawnAttempt(true);
+        activeChild = current.child;
+        ui.success(`[Android] scrcpy reconnected on ${activeSerial}.`);
+      }
+    } finally {
+      unregisterShutdown();
+    }
+  })();
+
+  return { launched: true, done, stop, logPath: deps.logPath };
 }
