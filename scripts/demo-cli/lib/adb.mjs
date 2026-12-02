@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { ANDROID_APP_ID, IS_WIN, IS_WSL } from './constants.mjs';
 import {
   commandExists,
+  getPortPids,
   installHint,
   isShuttingDown,
   isValidHostPort,
@@ -18,6 +20,13 @@ import {
 import { c, createSpinner, promptOrCancel, ui } from './ui.mjs';
 
 const scrcpyCapabilitiesCache = new Map();
+const WSL_WINDOWS_ADB_PORT = 5038;
+const USER_SET_ADB_SERVER_ENV = Boolean(process.env.ANDROID_ADB_SERVER_PORT || process.env.ADB_SERVER_SOCKET);
+
+let cachedWinAdbBin;
+let cachedBridgeWinAdb;
+let wslBridgeActive = false;
+let wslBridgeFailed = false;
 
 export function findAdbBin() {
   if (commandExists('adb')) return 'adb';
@@ -67,12 +76,222 @@ export function isAdbServerHealthy() {
   return isAdbGetStateHealthy(runProbe(adb, ['get-state'], 2000));
 }
 
+export function parseAdbProtocolVersion(output = '') {
+  const match = String(output || '').match(/Android Debug Bridge version\s+([0-9.]+)/i);
+  return match ? match[1] : '';
+}
+
+export function getActiveAdbPort() {
+  return String(process.env.ANDROID_ADB_SERVER_PORT || '5037');
+}
+
+export function isWindowsAdbBridgeActive() {
+  return wslBridgeActive;
+}
+
+function listWslInteropSockets() {
+  try {
+    if (!fs.existsSync('/run/WSL')) return [];
+    return fs
+      .readdirSync('/run/WSL')
+      .filter((name) => name.endsWith('_interop') && name !== '1_interop')
+      .map((name) => {
+        const fullPath = path.join('/run/WSL', name);
+        try {
+          return { fullPath, mtimeMs: fs.statSync(fullPath).mtimeMs };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .map((item) => item.fullPath);
+  } catch {
+    return [];
+  }
+}
+
+function runWindowsAdb(winAdb, args, { timeout = 5000, stdio = 'pipe' } = {}) {
+  const envInterop = process.env.WSL_INTEROP && fs.existsSync(process.env.WSL_INTEROP) ? process.env.WSL_INTEROP : '';
+  const latestSockets = listWslInteropSockets();
+  const primaryInterop = envInterop || latestSockets[0] || '';
+  const buildEnv = (interopPath) => (interopPath ? { ...process.env, WSL_INTEROP: interopPath } : { ...process.env });
+
+  let res = spawnSync(winAdb, args, {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout,
+    stdio,
+    env: buildEnv(primaryInterop),
+  });
+
+  if (res.error?.code === 'ETIMEDOUT') {
+    const newest = listWslInteropSockets()[0] || '';
+    if (newest && newest !== primaryInterop) {
+      res = spawnSync(winAdb, args, {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout,
+        stdio,
+        env: buildEnv(newest),
+      });
+    }
+  }
+  return res;
+}
+
+function findWindowsAdbBin() {
+  if (!IS_WSL) return null;
+  if (cachedWinAdbBin !== undefined) return cachedWinAdbBin;
+
+  if (commandExists('adb.exe')) {
+    cachedWinAdbBin = 'adb.exe';
+    return cachedWinAdbBin;
+  }
+
+  const candidates = [];
+  const currentUser = process.env.USER || '';
+  if (currentUser) {
+    candidates.push(`/mnt/c/Users/${currentUser}/AppData/Local/Android/Sdk/platform-tools/adb.exe`);
+  }
+  try {
+    const usersDir = '/mnt/c/Users';
+    if (fs.existsSync(usersDir)) {
+      const skip = new Set(['All Users', 'Default', 'Default User', 'Public', 'WsiAccount']);
+      for (const entry of fs.readdirSync(usersDir)) {
+        if (!skip.has(entry)) {
+          candidates.push(`/mnt/c/Users/${entry}/AppData/Local/Android/Sdk/platform-tools/adb.exe`);
+        }
+      }
+    }
+  } catch {
+    // Ignore Windows profile scan errors
+  }
+  candidates.push('/mnt/c/platform-tools/adb.exe');
+
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      cachedWinAdbBin = candidate;
+      return cachedWinAdbBin;
+    }
+  }
+  cachedWinAdbBin = null;
+  return null;
+}
+
+function hasWslAttachedUsbDevices() {
+  try {
+    const root = '/dev/bus/usb';
+    if (!fs.existsSync(root)) return false;
+    for (const bus of fs.readdirSync(root)) {
+      const busPath = path.join(root, bus);
+      if (fs.statSync(busPath).isDirectory() && fs.readdirSync(busPath).length > 0) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore missing USB sysfs/devfs inside WSL2
+  }
+  return false;
+}
+
+function isTcpPortOpen(host, port, timeoutMs = 400) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok);
+    };
+    const socket = net.createConnection({ host, port });
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+function canBridgeWindowsAdb(linuxAdb) {
+  if (!IS_WSL || USER_SET_ADB_SERVER_ENV || !linuxAdb) return null;
+  if (cachedBridgeWinAdb !== undefined) return cachedBridgeWinAdb;
+
+  const winAdb = findWindowsAdbBin();
+  if (!winAdb) {
+    cachedBridgeWinAdb = null;
+    return null;
+  }
+
+  const linuxVer = parseAdbProtocolVersion(runProbe(linuxAdb, ['version'], 2500).stdout);
+  const winVer = parseAdbProtocolVersion(runWindowsAdb(winAdb, ['version'], { timeout: 4000 }).stdout);
+  cachedBridgeWinAdb = linuxVer && winVer && linuxVer === winVer ? winAdb : null;
+  return cachedBridgeWinAdb;
+}
+
+async function activateWslWindowsAdbBridge(linuxAdb, { forceRestart = false } = {}) {
+  if (!IS_WSL || USER_SET_ADB_SERVER_ENV || hasWslAttachedUsbDevices()) return false;
+  if (!forceRestart && wslBridgeFailed) return false;
+
+  const winAdb = canBridgeWindowsAdb(linuxAdb);
+  if (!winAdb) return false;
+
+  const portStr = String(WSL_WINDOWS_ADB_PORT);
+  if (forceRestart) {
+    wslBridgeFailed = false;
+    runWindowsAdb(winAdb, ['-P', portStr, 'kill-server'], { timeout: 3000, stdio: 'ignore' });
+  }
+
+  let alreadyReachable =
+    !forceRestart && getPortPids(WSL_WINDOWS_ADB_PORT).length === 0 && (await isTcpPortOpen('127.0.0.1', WSL_WINDOWS_ADB_PORT));
+
+  if (!alreadyReachable) {
+    if (getPortPids(WSL_WINDOWS_ADB_PORT).length > 0) return false;
+    runWindowsAdb(winAdb, ['-P', portStr, 'start-server'], { timeout: 8000, stdio: 'ignore' });
+    for (let i = 0; i < 10; i++) {
+      if (await isTcpPortOpen('127.0.0.1', WSL_WINDOWS_ADB_PORT)) {
+        alreadyReachable = true;
+        break;
+      }
+      await sleep(250);
+    }
+  }
+
+  if (!alreadyReachable || getPortPids(WSL_WINDOWS_ADB_PORT).length > 0) {
+    wslBridgeFailed = true;
+    return false;
+  }
+
+  process.env.ANDROID_ADB_SERVER_PORT = portStr;
+  wslBridgeActive = true;
+
+  if (!isAdbServerHealthy()) {
+    delete process.env.ANDROID_ADB_SERVER_PORT;
+    wslBridgeActive = false;
+    wslBridgeFailed = true;
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * Starts or restarts the standard ADB server daemon cleanly.
  */
 export async function ensureAdbServer(forceRestart = false) {
   const adb = findAdbBin();
   if (!adb) return false;
+
+  if (IS_WSL && !USER_SET_ADB_SERVER_ENV && !hasWslAttachedUsbDevices()) {
+    if (forceRestart) wslBridgeFailed = false;
+    if (wslBridgeActive || forceRestart) {
+      if (await activateWslWindowsAdbBridge(adb, { forceRestart })) {
+        return true;
+      }
+      wslBridgeActive = false;
+      delete process.env.ANDROID_ADB_SERVER_PORT;
+    }
+  }
+
   if (!forceRestart && isAdbServerHealthy()) return true;
 
   if (forceRestart) {
@@ -167,7 +386,25 @@ export async function detectAdbDevicesDetailed(autoStart = true) {
   }
   if (res.status !== 0) return { ready: [], issues: [] };
 
-  return parseAdbDevicesOutput(res.stdout);
+  const parsed = parseAdbDevicesOutput(res.stdout);
+  if (
+    parsed.ready.length === 0 &&
+    parsed.issues.length === 0 &&
+    IS_WSL &&
+    autoStart &&
+    !wslBridgeActive &&
+    !wslBridgeFailed &&
+    !USER_SET_ADB_SERVER_ENV &&
+    !hasWslAttachedUsbDevices()
+  ) {
+    const bridged = await activateWslWindowsAdbBridge(adb, { forceRestart: false });
+    if (bridged) {
+      const res2 = runProbe(adb, ['devices', '-l'], 3500);
+      if (res2.status === 0) return parseAdbDevicesOutput(res2.stdout);
+    }
+  }
+
+  return parsed;
 }
 
 /**
@@ -240,7 +477,9 @@ export async function connectAndroidInteractive() {
         '• Enable Settings → Developer options → USB debugging',
         '• Tap "Allow USB debugging" on your phone screen',
         ...(IS_WSL
-          ? ['• WSL Notice: Run "usbipd wsl attach" in Windows PowerShell, or use Wireless Debugging instead.']
+          ? [
+              '• WSL Notice: With mirrored networking + Windows Platform-Tools, USB bridges automatically via adb.exe; otherwise use "usbipd wsl attach" or Wireless Debugging.',
+            ]
           : []),
       ].join('\n');
       ui.note(checklist, 'USB Setup Checklist');

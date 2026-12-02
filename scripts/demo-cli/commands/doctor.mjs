@@ -3,13 +3,23 @@ import os from 'node:os';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { EXIT_ERROR, EXIT_OK, IS_WSL, REPO_URLS } from '../lib/constants.mjs';
-import { connectAndroidInteractive, detectAdbDevicesDetailed, findAdbBin, isAdbServerHealthy } from '../lib/adb.mjs';
+import {
+  connectAndroidInteractive,
+  detectAdbDevicesDetailed,
+  findAdbBin,
+  getActiveAdbPort,
+  isAdbServerHealthy,
+  isWindowsAdbBridgeActive,
+} from '../lib/adb.mjs';
 import { commandExists, installHint, runProbe } from '../lib/process.mjs';
 import { c, isInteractiveTty, promptOrCancel, ui } from '../lib/ui.mjs';
 
 export async function buildDoctorReport(ws) {
   const nodeMajor = Number(process.versions.node.split('.')[0]);
   const adbPath = findAdbBin();
+  const { ready: devices, issues: deviceIssues } = await detectAdbDevicesDetailed();
+  const adbHealthy = Boolean(adbPath) && isAdbServerHealthy();
+  const adbPort = getActiveAdbPort();
   const checks = [
     {
       name: 'Node.js (>= 20)',
@@ -58,8 +68,12 @@ export async function buildDoctorReport(ws) {
     },
     {
       name: 'ADB Daemon Server',
-      ok: Boolean(adbPath) && isAdbServerHealthy(),
-      detail: isAdbServerHealthy() ? 'active on port 5037' : 'inactive (starts on demand)',
+      ok: adbHealthy,
+      detail: adbHealthy
+        ? isWindowsAdbBridgeActive()
+          ? `active on port ${adbPort} (WSL -> Windows adb.exe bridge)`
+          : `active on port ${adbPort}`
+        : 'inactive (starts on demand)',
       hint: 'adb start-server',
       required: false,
     },
@@ -81,7 +95,6 @@ export async function buildDoctorReport(ws) {
       fs.existsSync(path.join(ws.apiDir, 'scripts', 'seed-catalog.mjs')) &&
       fs.existsSync(path.join(ws.apiDir, 'seed', 'catalog-activities.json'))
   );
-  const { ready: devices, issues: deviceIssues } = await detectAdbDevicesDetailed();
   const ok = checks.every((check) => !check.required || check.ok);
 
   return {
@@ -156,7 +169,11 @@ export async function runDoctorCommand(ws, { json = false, noInput = false } = {
       ? [
           `[${c.yellow('NONE')}] No USB or Wireless ADB device detected`,
           ...(report.wsl
-            ? [c.cyan("Tip: In WSL, use 'usbipd wsl attach' in Windows or 'adb connect <ip:port>'.")]
+            ? [
+                c.cyan(
+                  "Tip: In WSL2, mirrored networking + Windows Platform-Tools auto-bridges USB via adb.exe; otherwise use 'usbipd wsl attach' or 'adb connect <ip:port>'."
+                ),
+              ]
             : []),
         ]
       : [
