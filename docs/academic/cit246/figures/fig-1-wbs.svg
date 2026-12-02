@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="210.0mm" height="297.0mm" viewBox="0 0 793.70 1122.50" font-family='Arial, "Liberation Sans", "Nimbus Sans", "Helvetica Neue", Helvetica, "DejaVu Sans", sans-serif'>
 <rect width="793.70" height="1122.50" fill="#ffffff"/>
-<text x="28.00" y="34.00" font-size="15" fill="#1a1a1a" text-anchor="start" font-weight="700" >Figure 7.1</text>
+<text x="28.00" y="34.00" font-size="15" fill="#1a1a1a" text-anchor="start" font-weight="700" >Figure 1</text>
 <text x="28.00" y="50.00" font-size="10.5" fill="#555555" text-anchor="start" >Work breakdown structure to work-package level: project, 8 deliverable branches, sub-deliverables and the 49 work packages.</text>
 <line x1="28.00" y1="59.00" x2="765.70" y2="59.00" stroke="#1a1a1a" stroke-width="1.2" />
 <rect x="231.85" y="73.00" width="330.00" height="34.00" rx="3" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1" />
@@ -231,5 +231,5 @@
 <line x1="396.85" y1="107.00" x2="396.85" y2="857.00" stroke="#1a1a1a" stroke-width="1.1" />
 <line x1="28.00" y1="1030.50" x2="765.70" y2="1030.50" stroke="#b8b8b8" stroke-width="0.8" />
 <text x="28.00" y="1044.50" font-size="9.5" fill="#555555" text-anchor="start" >Level 1: deliverable branch.  Level 2: sub-deliverable.  Level 3 (id + name): work package, the lowest level, with an owner, duration and cost.</text>
-<text x="28.00" y="1057.50" font-size="9.5" fill="#555555" text-anchor="start" >49 work packages in 8 branches; 1.0 Project Management is the project-management branch.</text>
+<text x="28.00" y="1057.50" font-size="9.5" fill="#555555" text-anchor="start" >49 work packages in 8 branches, where 1.0 Project Management is the project-management branch.</text>
 </svg>

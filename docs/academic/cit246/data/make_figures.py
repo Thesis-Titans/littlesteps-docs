@@ -190,11 +190,11 @@ LANES = sorted({r["id"].split(".")[0] for r in ROWS})
 LANE_NAME = {l: f"{l}.0 {LEVELS[l + '.0']}" for l in LANES}
 
 
-# ---------------------------------------------------------------- Figure 7.1 WBS board
+# ---------------------------------------------------------------- Figure 1 WBS board
 def fig_wbs():
     W, H = A4W, A4H
     s = Svg(W, H)
-    ty = title(s, "Figure 7.1", "Work breakdown structure to work-package level: project, 8 deliverable branches, "
+    ty = title(s, "Figure 1", "Work breakdown structure to work-package level: project, 8 deliverable branches, "
                "sub-deliverables and the 49 work packages.", None, W)
     M, GAP, CW = 28, 20, (W - 56 - 20) / 2
     FS, LH = 11, 15.5
@@ -244,14 +244,14 @@ def fig_wbs():
     s.line(M, ly - 6, W - M, ly - 6, LINE, 0.8)
     s.text(M, ly + 8, "Level 1: deliverable branch.  Level 2: sub-deliverable.  Level 3 (id + name): work package, "
            "the lowest level, with an owner, duration and cost.", 9.5, SUB)
-    s.text(M, ly + 21, f"{len(ROWS)} work packages in {len(LANES)} branches; 1.0 Project Management is the "
+    s.text(M, ly + 21, f"{len(ROWS)} work packages in {len(LANES)} branches, where 1.0 Project Management is the "
            "project-management branch.", 9.5, SUB)
     s.h_used = ly + 28
     assert s.h_used < H - 10, s.h_used
     return s, (A4W, A4H)
 
 
-# ---------------------------------------------------------------- Figure 11.1 org chart
+# ---------------------------------------------------------------- Figure 4 org chart
 def fig_org():
     nodes, solid, dotted, ext = {}, [], [], set()
     with open(os.path.join(HERE, "org-chart.csv"), encoding="utf-8") as f:
@@ -261,7 +261,7 @@ def fig_org():
             if r["Parent"]: (solid if r["Link"] == "solid" else dotted).append((r["Parent"], r["ID"]))
     W = A4W
     s = Svg(W, 100)
-    ty = title(s, "Figure 11.1", "Project organization chart. Solid lines show reporting; dotted lines show "
+    ty = title(s, "Figure 4", "Project organization chart. Solid lines show reporting, and dotted lines show "
                "coordination with people outside the project team.", None, W)
     M, FS = 28, 10
     ncol = 6
@@ -337,11 +337,11 @@ def fig_org():
     return s
 
 
-# ---------------------------------------------------------------- Figure 8.2 Gantt + S-curve
+# ---------------------------------------------------------------- Figure 3 Gantt + S-curve
 def fig_gantt():
     W = A4W
     s = Svg(W, A4H)
-    ty = title(s, "Figure 8.2", "Schedule and cost baseline on one time axis: Gantt chart by WBS branch (top) and "
+    ty = title(s, "Figure 3", "Schedule and cost baseline on one time axis: Gantt chart by WBS branch (top) and "
                "cumulative planned cost against the budget (bottom).", None, W)
     LBL, RM = 28, 28
     X0, X1 = 292, W - RM
@@ -436,11 +436,11 @@ def fig_gantt():
     return s
 
 
-# ---------------------------------------------------------------- Figure 8.1 network
+# ---------------------------------------------------------------- Figure 2 network
 def fig_network():
     W, H = A4H, A4W  # landscape
     s = Svg(W, H)
-    ty = title(s, "Figure 8.1", "Network diagram (activity on node): swimlane per WBS branch, columns by dependency "
+    ty = title(s, "Figure 2", "Network diagram (activity on node): swimlane per WBS branch, columns by dependency "
                "depth. Red heavy path = critical path.", None, W)
     # --- depth and lanes
     net = [r for r in ROWS if r["float"] is not None]
@@ -625,7 +625,7 @@ def fig_network():
     s.text(x, ky2 + 9, "In each box:  id,  duration in working days (d),  total float (F)", FK, SUB)
     s.text(W - MX, ky2 + 24, f"Critical path: {len(CRIT_IDS)} activities, {TOTAL_DAYS} working days, finish {fmt(PROJ_END)}",
            10.5, CRIT, True, "end")
-    s.text(MX, ky2 + 24, "Note: arrows are finish-to-start; edges run in the channels between boxes and lanes.", 8.8, SUB)
+    s.text(MX, ky2 + 24, "Note: arrows are finish-to-start, and edges run in the channels between boxes and lanes.", 8.8, SUB)
     s.h_used = ky2 + 30
     print("net used", s.h_used, "plot_bottom", plot_bottom, "vcount", vcount, "hcount", hcount, lanek); assert s.h_used < H - 4, s.h_used
     return s
@@ -667,8 +667,8 @@ def to_png(svg, png, w, h):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    figs = [("fig-7-1-wbs", fig_wbs()[0], (2480, 3508)), ("fig-8-1-network", fig_network(), (3508, 2480)),
-            ("fig-8-2-gantt-cost", fig_gantt(), (2480, 3508)), ("fig-11-1-org-chart", fig_org(), None)]
+    figs = [("fig-1-wbs", fig_wbs()[0], (2480, 3508)), ("fig-2-network", fig_network(), (3508, 2480)),
+            ("fig-3-gantt-cost", fig_gantt(), (2480, 3508)), ("fig-4-org-chart", fig_org(), None)]
     for name, s, px in figs:
         svg = os.path.join(OUT, name + ".svg")
         if px is None:  # org chart: A4 width, height as needed
