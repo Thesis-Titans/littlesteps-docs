@@ -12,6 +12,7 @@ import {
   isAdbGetStateHealthy,
   launchScrcpy,
   parseAdbDevicesOutput,
+  parseAdbProtocolVersion,
   parseMdnsServicesOutput,
 } from '../lib/adb.mjs';
 import { CLI_VERSION, EXIT_OK, EXIT_USAGE } from '../lib/constants.mjs';
@@ -246,6 +247,23 @@ test('isAdbGetStateHealthy avoids false restarts when multiple or unauthorized d
   assert.equal(isAdbGetStateHealthy({ status: 1, stderr: 'error: device unauthorized.' }), true);
   assert.equal(isAdbGetStateHealthy({ status: 1, stderr: 'adb: failed to check server version: Connection refused' }), false);
   assert.equal(isAdbGetStateHealthy(null), false);
+});
+
+test('parseAdbProtocolVersion extracts X.Y.Z across Linux and Windows outputs', () => {
+  assert.equal(
+    parseAdbProtocolVersion(
+      'Android Debug Bridge version 1.0.41\nVersion 37.0.1-15733141\nInstalled as /home/markc/android-sdk/platform-tools/adb\n'
+    ),
+    '1.0.41'
+  );
+  assert.equal(
+    parseAdbProtocolVersion(
+      'Android Debug Bridge version 1.0.41\r\nVersion 37.0.0-14910828\r\nInstalled as C:\\Users\\markc\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe\r\n'
+    ),
+    '1.0.41'
+  );
+  assert.equal(parseAdbProtocolVersion(''), '');
+  assert.equal(parseAdbProtocolVersion('unexpected output'), '');
 });
 
 test('buildScrcpyArgs tunes bitrate per transport and gates optional flags', () => {
