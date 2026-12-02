@@ -536,7 +536,7 @@ Level 1 is a deliverable branch, level 2 a sub-deliverable and level 3 a work pa
     - 8.3.1 Handover package (D11)
     - 8.3.2 Maintainer training and handover sign-off
 
-![Figure 7.1. Work breakdown structure to work-package level](figures/fig-7-1-wbs.png)
+![Figure 7.1. Work breakdown structure to work-package level](figures/fig-1-wbs.png)
 
 *Figure 7.1. WBS chart: the project, 8 branches, level-2 groups and all 49 work packages.*
 
@@ -695,7 +695,7 @@ The three activities whose length depends most on people outside the team were a
 
 Activity-on-node diagram: each box shows the WBS number and duration, and arrows are finish-to-start dependencies.
 
-![Figure 8.1. Network diagram with the critical path](figures/fig-8-1-network.png)
+![Figure 8.1. Network diagram with the critical path](figures/fig-2-network.png)
 
 *Figure 8.1. Network diagram by WBS branch (rows) and dependency depth (columns). Red boxes and heavy arrows are the critical path; levels of effort 1.3.1 and 1.3.2 are shown as a bar outside the network.*
 
@@ -707,7 +707,7 @@ Activity-on-node diagram: each box shows the WBS number and duration, and arrows
 
 ## 8.4 Gantt Chart
 
-![Figure 8.2. Gantt chart and cumulative cost baseline](figures/fig-8-2-gantt-cost.png)
+![Figure 8.2. Gantt chart and cumulative cost baseline](figures/fig-3-gantt-cost.png)
 
 *Figure 8.2. Gantt chart (red bars are on the critical path; diamonds are milestones) with the cumulative cost baseline (S-curve, including the contingency reserve) and the project budget on the same time axis.*
 
@@ -855,7 +855,7 @@ System and regression testing (6.1.2, about 60 test cases, run twice); device an
 
 ## 11.1 Project Organizational Chart
 
-![Figure 11.1. Project organization chart](figures/fig-11-1-org-chart.png)
+![Figure 11.1. Project organization chart](figures/fig-4-org-chart.png)
 
 *Figure 11.1. Solid lines: reporting. Dotted lines: coordination with people outside the project team.*
 

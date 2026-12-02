@@ -31,8 +31,8 @@ The checkpoints are not optional and are not graded separately. A group that ski
 | **Checkpoint 1** | One-page project concept: the organization, the problem, the proposed system and the possible sponsor (Arial 11, A4). Must be approved before the full document is started. | October 14, 2026 | Completed ([Checkpoint 1 Concept](checkpoint-1-concept.md)). |
 | **Checkpoint 2** | Charter, stakeholder register and scope statement (template sections 3–6) | Per course schedule | Integrated in compiled v1.2 plan ([CIT246_FinalProject_ThesisTitans.md](CIT246_FinalProject_ThesisTitans.md)). |
 | **Checkpoint 3** | WBS, schedule and cost baseline (template sections 7–9) | Per course schedule | Integrated in compiled v1.2 plan with data-verified figures (`figures/fig-*.png`). |
-| **Final submission** | Complete Project Management Plan (PDF) | Before December 3, 2026 | Version 1.2 data-verified and compiled to [DOCX](CIT246_FinalProject_ThesisTitans.docx) and [PDF](CIT246_FinalProject_ThesisTitans.pdf) via `python3 build_plan.py`; signed Appendix C and final submission remaining before December 3. |
-| **Presentation** | *(Not required)* | N/A | **No presentation required** for CIT 246 — only the Project Management Plan is submitted. Earlier [presentation outline](presentation-outline.md) is kept only as an optional reference. |
+| **Final submission** | Complete Project Management Plan (PDF) | Before December 3, 2026 | Version 1.2 data-verified in [CIT246_FinalProject_ThesisTitans.md](CIT246_FinalProject_ThesisTitans.md) (compiled to `CIT246_FinalProject_ThesisTitans.docx` / `CIT246_FinalProject_ThesisTitans.pdf` via `python3 build_plan.py` and finalized in Google Docs); signed Appendix C and final submission remaining before December 3. |
+| **Presentation** | *(Not required)* | N/A | **No presentation required** for CIT 246 — only the Project Management Plan is submitted. |
 
 ## 3. Key Deliverables
 
@@ -107,7 +107,7 @@ Lower bands (15, 10, 0–5) apply when, for example, justification is not quanti
 | Item | Status |
 |---|---|
 | Checkpoint 1 concept | Completed and preserved in [checkpoint-1-concept.md](checkpoint-1-concept.md). |
-| Compiled PMP (v1.2) | All 17 sections compiled and data-verified in [CIT246_FinalProject_ThesisTitans.md](CIT246_FinalProject_ThesisTitans.md) with Chrome-rendered diagrams (`data/make_figures.py`), built to [DOCX](CIT246_FinalProject_ThesisTitans.docx) and [PDF](CIT246_FinalProject_ThesisTitans.pdf) via `build_plan.py`. |
+| Compiled PMP (v1.2) | All 17 sections compiled and data-verified in [CIT246_FinalProject_ThesisTitans.md](CIT246_FinalProject_ThesisTitans.md) with Chrome-rendered diagrams (`data/make_figures.py`), exportable to `CIT246_FinalProject_ThesisTitans.docx` and `CIT246_FinalProject_ThesisTitans.pdf` via `build_plan.py` and finalized in Google Docs. |
 | Team of three | Three-member CIT 246 team (Mark Alvin Cadangin, Mae Daniella Faith C. Benjamin, Nherie C. Acebuche) reflected on the title page and Appendix C contribution statement. |
 | Simulated client scenario | Models a 6–12 month rollout for the **CSWDO La Paz–Lapuz District office** (request letter, courtesy meeting, and interview records included in Appendix A as part of the CIT 246 realism plan). |
 | Remaining pre-submission tasks | Final visual review, wet-ink signatures on Appendix C, and final PDF submission before December 3, 2026 (no presentation required). |
@@ -116,8 +116,8 @@ Lower bands (15, 10, 0–5) apply when, for example, justification is not quanti
 ## Deliverables Index
 
 - [CIT246_FinalProject_ThesisTitans.md](CIT246_FinalProject_ThesisTitans.md): the plan's source, Sections 1–17. Edit this file only.
-- [CIT246_FinalProject_ThesisTitans.docx](CIT246_FinalProject_ThesisTitans.docx) and [CIT246_FinalProject_ThesisTitans.pdf](CIT246_FinalProject_ThesisTitans.pdf): built from the source with `python3 build_plan.py`, which formats the DOCX with pandoc + `python-docx` (including landscape sections for Figure 8.1 and Appendix D.1) and uses Microsoft Word to update the Table of Contents and export the matching PDF.
-- [data/](data/): schedule and cost data. `data/make_figures.py` checks the plan against the data and draws Figures 7.1, 8.1, 8.2 and 11.1 as SVG in `figures/`; the PNGs are rendered from those SVGs with Chrome.
+- `CIT246_FinalProject_ThesisTitans.docx` and `CIT246_FinalProject_ThesisTitans.pdf` (local build outputs): built from the source with `python3 build_plan.py`, which formats the DOCX with pandoc + `python-docx` (including landscape sections for Figure 8.1 and Appendix D.1) and uses Microsoft Word to update the Table of Contents and export the matching PDF.
+- [data/](data/): schedule and cost data. `data/make_figures.py` checks the plan against the data and draws Figures 1–4 as SVG in `figures/`; the PNGs are rendered from those SVGs with Chrome.
 - [letters/](letters/): the client request letter (`client-request-letter.docx`) and the WVSU CICT letterhead images used on the cover.
-- [Presentation outline](presentation-outline.md) and [Checkpoint 1 concept](checkpoint-1-concept.md).
+- [Checkpoint 1 concept](checkpoint-1-concept.md).
 - [archive/](archive/): version 1.1 section files, and the 21 November 2026 rewrite with its old build scripts, kept for reference.
