@@ -34,14 +34,14 @@ This document covers the LittleSteps React web application and its shared Node.j
 The web system is designed around five core objectives:
 
 1. **Outside and custom APIs:** Connect a React front end to a custom Express 5 REST server and to Open Library, Open-Meteo, and Google Gemini. The server keeps recent answers in memory (caching) and has backup content ready if a service fails.
-2. **Responsive and accessible design:** Fit both desktop screens (1280 px wide) and mobile screens (375 to 414 px wide). Follow WCAG 2.2 AA guidance on color contrast and keyboard use.
+2. **Responsive and accessible design:** Fit both desktop screens (1280 px wide) and mobile screens (375 to 414 px wide). Follow Web Content Accessibility Guidelines (WCAG) 2.2 AA on color contrast and keyboard use.
 3. **Organized server-side data:** Keep each caregiver's records separate in Cloud Firestore. Serve reviewed early-learning content from the same database.
 4. **Input checks and error recovery:** Check every JSON request on the server and block access to other accounts' records. Show clear loading, empty, error, and offline screens.
 5. **Privacy and non-diagnostic wording:** Follow the data minimization rule in RA 10173, which means collecting only what is needed. The app does not ask for exact birthdates or photos. Journal entries stay out of offline caches and AI prompts. Caregivers can export or delete their data.
 
 ### 1.3 Scope and Delimitations
 
-The web system covers the React web app, the shared Express REST server, Firebase Authentication, Cloud Firestore storage, and the three outside API connections. Evaluation used sample demo accounts. The system does not store child photos or exact birth dates. It does not screen for developmental problems or give medical diagnoses.
+The web system covers the React web app, the shared Express REST server, Firebase Authentication, Cloud Firestore storage, and the three outside API connections. Evaluation used sample demo accounts. The system does not store child photos or exact birthdates. It does not screen for developmental problems or give medical diagnoses.
 
 ---
 
@@ -100,7 +100,7 @@ The server passes book browse and search requests to Open Library. It formats th
 
 Before asking Open-Meteo for weather, the server rounds the coordinates to two decimal places (about 1.1 km). The request has a 3-second timeout, and answers are cached for 60 minutes per rounded location. The server does not save location history. It turns the conditions into a short indoor or outdoor hint. If Open-Meteo cannot be reached, the Today banner is hidden.
 
-This endpoint is public, so rounding, caching, and the short timeout limit how much traffic one user can send to Open-Meteo. The hourly limits described below apply to the AI routes. Open-Meteo's own free service is for non-commercial use and allows up to 10,000 calls a day, 5,000 an hour, and 600 a minute (Open-Meteo, n.d.).
+This endpoint is public, so rounding, caching, and the short timeout limit how much traffic one user can send to Open-Meteo. The hourly limits described below apply to the AI endpoints. Open-Meteo's own free service is for non-commercial use and allows up to 10,000 calls a day, 5,000 an hour, and 600 a minute (Open-Meteo, n.d.).
 
 #### Google Gemini
 
@@ -129,11 +129,11 @@ Cloud Firestore stores each caregiver's data in its own branch. Many caregivers 
 
 Reviewed catalogs (activities, developmental prompts, and rhymes) are stored apart from family records. Weekly summaries are calculated when requested. Each child and plan route checks ownership using the verified token. A missing ID and an ID that belongs to someone else both return the same 404 "not found" response, so IDs cannot be guessed to find other accounts.
 
-The Express server adds security headers and request IDs, accepts requests only from approved origins, and limits request size to 100 KB. Private responses include a `no-store` header so browsers do not save them. Strict input validation rules (using Zod) reject unexpected fields, invalid characters, and out-of-range dates before touching the database. Under RA 10173, caregivers can download a JSON export of their records and permanently delete their account and all stored data. Appendix B lists the endpoints, and Appendix C lists the error responses.
+The Express server adds security headers and request IDs, accepts requests only from approved origins, and limits request size to 100 KB. Private responses include a `no-store` caching header so browsers do not save them. Strict input validation rules (using Zod) reject unexpected fields, invalid characters, and out-of-range dates before touching the database. Under RA 10173, caregivers can download a JSON export of their records and permanently delete their account and all stored data. Appendix B lists the endpoints, and Appendix C lists the error responses.
 
 ### 3.6 Design Trade-offs
 
-- **Express server vs. direct database calls from the browser:** The server adds one network step. In return, it keeps AI credentials hidden, checks every request in one place, applies the same ownership rules everywhere, and lets the React and Flutter apps share one REST contract.
+- **Express server vs. direct database calls from the browser:** The server adds one network step. In return, it keeps AI credentials hidden, checks every request in one place, applies the same ownership rules everywhere, and lets the React and Flutter apps share one API contract.
 - **Guided forms vs. open chat:** Fixed fields (age band, setting, time, materials, and language) keep the task under a minute and avoid the risks of a general chatbot. They also collect less data, and they let the three safety checks and the backup picks work the same way every time.
 - **Book details plus local rhymes vs. hosting full books:** The app shows only book details (title, author, cover, and subjects). This respects copyright and encourages families to read physical or library books. Built-in traditional rhymes help families who have no book at hand.
 
@@ -165,7 +165,7 @@ Today shows the active child's planned activities, including story-based and ada
 
 Explore has four tabs: Activities, Storybooks, Our Bookshelf, and Read & Sing Together. It offers reviewed English activities for all age bands, selected Filipino and Hiligaynon activities, Open Library picture-book search, a saved Family Bookshelf, and traditional Philippine rhymes. Caregivers can filter by age and play area, then open an activity to read its steps and safety notes. From there, they can adapt the activity or add it straight to Today's plan. A Story Companion turns a saved book into a screen-free play idea.
 
-**Route and endpoints:** `/explore`. Uses `/catalog/activities`, `/catalog/rhymes`, `/catalog/books`, `/children/:id/books`, and the `/ai` routes.
+**Route and endpoints:** `/explore`. Uses `/catalog/activities`, `/catalog/rhymes`, `/catalog/books`, `/children/:id/books`, and the `/ai` endpoints.
 
 ![Explore screen](figures/react-desktop-explore.png)  
 *Fig. 5. Explore screen showing activity cards, age and play-area filters, and direct planning actions.*
@@ -210,7 +210,7 @@ The Idea Helper asks for the materials on hand, the time available, the indoor o
 
 Caregivers sign in with email and password and can reset their password. They can read the RA 10173 privacy notice, export their data as JSON, and delete their account permanently.
 
-**Route and endpoints:** `/account` and its sub-pages. Uses `/me` and `/me/export`.
+**Route and endpoints:** `/account` and its sub-pages. Uses `/me` (profile lookup and account deletion) and `/me/export`.
 
 ![Account and Privacy screen](figures/react-desktop-account.png)  
 *Fig. 10. Account and Privacy screen showing child management, settings, privacy notice, and sign-out controls.*
@@ -228,7 +228,7 @@ The system was checked in four ways:
 3. **Caregiver walkthroughs:** Informal walkthroughs of everyday tasks.
 4. **Usability and accessibility review:** Team members reviewed the web and mobile screens against Nielsen's 10 usability heuristics and the WCAG 2.2 AA checklists.
 
-*Automated verification covers 462 server tests (23 files in `littlesteps-api`) and 351 web interface tests (38 files in `littlesteps-react`), all passing. Usability evaluation included an informal caregiver walkthrough with 2 participants and a heuristic and WCAG 2.2 AA review by 5 team evaluators.*
+*Automated verification covers 462 server tests across 23 test suites and 351 web interface tests across 38 test suites, all passing. Usability evaluation included an informal caregiver walkthrough with 2 participants and a heuristic and WCAG 2.2 AA review by 5 team evaluators.*
 
 ### 5.2 Usability and Accessibility Changes
 
@@ -242,7 +242,7 @@ The walkthroughs and the heuristic review led to these changes:
 
 ### 5.3 Deployment
 
-The app is hosted on Firebase Hosting (`https://littlesteps-app-cict.web.app`). It connects over HTTPS to the Express API on Cloud Functions, which uses seeded Firestore catalogs. For local development and testing, a local runner starts the Firebase emulators and Vite together with sample data.
+The app is hosted on Firebase Hosting (`https://littlesteps-app-cict.web.app`). It connects over HTTPS to the Express API on Cloud Functions, which uses seeded Firestore catalogs. For local development and testing, a startup script launches the Firebase emulators and the web development server together with sample data.
 
 ### 5.4 Limitations
 
