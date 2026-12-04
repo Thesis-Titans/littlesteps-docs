@@ -83,14 +83,14 @@ LittleSteps addresses these gaps with a short path from opening the app to start
 The Express 5 server on Firebase Cloud Functions sits between the browser and everything else. It keeps outside credentials and database logic out of the browser. Every private request from the React app carries a Firebase ID token over HTTPS. The token is a signed proof that the caregiver signed in, and the server checks it each time. Fig. 1 shows the layout. Appendix A lists the packages and versions.
 
 ![LittleSteps Web System Architecture](figures/fig-1-web-architecture.svg)  
-**Fig. 1.** Architecture connecting the React web client, Express backend API, Cloud Firestore, and external REST services.
+**Fig. 1.** System architecture and external services.
 
 ### 3.3 External API Integration
 
 A key reliability goal is to connect outside services in a way that still works when they are slow or down. All three services are called from the server, so the browser does not hold an API key. Fig. 2 shows how each service sits behind caching, safety checks, and backup content.
 
 ![External REST Integration, Caching, and AI Fallback Pipeline](figures/fig-2-api-ai-pipeline.svg)  
-**Fig. 2.** How Open Library, Open-Meteo, and Google Gemini operate behind backend caching, safety checks, and fallbacks.
+**Fig. 2.** External API caching and safety pipeline.
 
 #### Open Library
 
@@ -150,7 +150,7 @@ Caregivers add up to 20 children using only a nickname and an age band. The app 
 **Route and endpoints:** `/children` and `/children/:childId/edit`. Uses `/children`.
 
 ![Your Children screen](figures/react-desktop-children.png)  
-*Fig. 3. Your Children screen showing nickname and age-band profiles without personal birthdates or photos.*
+**Fig. 3.** Your Children screen.
 
 ### 4.2 Today: Daily Play Plan
 
@@ -159,7 +159,7 @@ Today shows the active child's planned activities, including story-based and ada
 **Route and endpoints:** `/today`. Uses `/children/:id/plans` and `/catalog/weather`.
 
 ![Today screen](figures/react-desktop-today.png)  
-*Fig. 4. Today screen showing planned activities, quick filters, and one-tap completion with Undo.*
+**Fig. 4.** Today play plan screen.
 
 ### 4.3 Explore: Activities, Books, and Rhymes
 
@@ -168,7 +168,7 @@ Explore has four tabs: Activities, Storybooks, Our Bookshelf, and Read & Sing To
 **Route and endpoints:** `/explore`. Uses `/catalog/activities`, `/catalog/rhymes`, `/catalog/books`, `/children/:id/books`, and the `/ai` endpoints.
 
 ![Explore screen](figures/react-desktop-explore.png)  
-*Fig. 5. Explore screen showing activity cards, age and play-area filters, and direct planning actions.*
+**Fig. 5.** Explore screen.
 
 ### 4.4 Milestone Observations
 
@@ -177,7 +177,7 @@ Age-appropriate prompts are grouped by play area. A caregiver picks a calm statu
 **Route and endpoints:** `/milestones`. Uses `/catalog/milestones` and `/children/:id/milestones`.
 
 ![Milestones screen](figures/react-desktop-milestones.png)  
-*Fig. 6. Milestones screen showing play-area prompts and non-diagnostic observation controls.*
+**Fig. 6.** Milestones screen.
 
 ### 4.5 Private Journal
 
@@ -186,7 +186,7 @@ Each child has a private notebook. Caregivers can create, edit, filter by date, 
 **Route and endpoints:** `/journal`. Uses `/children/:id/journal`.
 
 ![Journal screen](figures/react-desktop-journal.png)  
-*Fig. 7. Private Journal screen showing the side-by-side note composer and dated observation feed.*
+**Fig. 7.** Private Journal screen.
 
 ### 4.6 This Week: Weekly Reflection
 
@@ -195,7 +195,7 @@ This screen counts completed activities and milestone observations for a Monday 
 **Route and endpoints:** `/this-week`. Uses `/children/:id/summary/weekly`.
 
 ![This Week screen](figures/react-desktop-this-week.png)  
-*Fig. 8. This Week screen showing completed activity counts, milestone counts, and play-area breakdown.*
+**Fig. 8.** This Week summary screen.
 
 ### 4.7 AI Idea Helper
 
@@ -204,7 +204,7 @@ The Idea Helper asks for the materials on hand, the time available, the indoor o
 **Route and endpoints:** Opens from `/explore` and from the Today weather banner. Uses `/ai/recommendations`, `/ai/story-activity`, and `/ai/adapt`.
 
 ![AI Idea Helper results](figures/react-desktop-ai-helper.png)  
-*Fig. 9. AI Idea Helper showing safety-checked activity recommendations and non-diagnostic framing.*
+**Fig. 9.** AI Idea Helper screen.
 
 ### 4.8 Account and Privacy Controls
 
@@ -213,7 +213,7 @@ Caregivers sign in with email and password and can reset their password. They ca
 **Route and endpoints:** `/account` and its sub-pages. Uses `/me` (profile lookup and account deletion) and `/me/export`.
 
 ![Account and Privacy screen](figures/react-desktop-account.png)  
-*Fig. 10. Account and Privacy screen showing child management, settings, privacy notice, and sign-out controls.*
+**Fig. 10.** Account and Privacy screen.
 
 ---
 
