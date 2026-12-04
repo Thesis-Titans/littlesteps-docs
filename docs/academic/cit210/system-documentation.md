@@ -228,7 +228,7 @@ The system was checked in four ways:
 3. **Caregiver walkthroughs:** Informal walkthroughs of everyday tasks.
 4. **Usability and accessibility review:** Team members reviewed the web and mobile screens against Nielsen's 10 usability heuristics and the WCAG 2.2 AA checklists.
 
-*Automated verification covers 462 server tests across 23 test suites and 351 web interface tests across 38 test suites, all passing. Usability evaluation included an informal caregiver walkthrough with 2 participants and a heuristic and WCAG 2.2 AA review by 5 team evaluators.*
+*Evaluation also included an informal caregiver walkthrough with 2 participants and a heuristic and WCAG 2.2 AA review by 5 team evaluators.*
 
 ### 5.2 Usability and Accessibility Changes
 
@@ -242,7 +242,7 @@ The walkthroughs and the heuristic review led to these changes:
 
 ### 5.3 Deployment
 
-The app is hosted on Firebase Hosting (`https://littlesteps-app-cict.web.app`). It connects over HTTPS to the Express API on Cloud Functions, which uses seeded Firestore catalogs. For local development and testing, a startup script launches the Firebase emulators and the web development server together with sample data.
+The web application is hosted on Firebase Hosting and connects over HTTPS to the Express API on Firebase Cloud Functions, backed by Cloud Firestore.
 
 ### 5.4 Limitations
 
