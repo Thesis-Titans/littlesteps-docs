@@ -158,7 +158,7 @@ Today shows the active child's planned activities, including story-based and ada
 
 **Route and endpoints:** `/today`. Uses `/children/:id/plans` and `/catalog/weather`.
 
-![Today screen](../presentation-screenshots/slide23-5-react-today-undo.png)  
+![Today screen](figures/react-desktop-today.png)  
 *Fig. 4. Today screen showing planned activities, quick filters, and one-tap completion with Undo.*
 
 ### 4.3 Explore: Activities, Books, and Rhymes
@@ -167,7 +167,7 @@ Explore has four tabs: Activities, Storybooks, Our Bookshelf, and Read & Sing To
 
 **Route and endpoints:** `/explore`. Uses `/catalog/activities`, `/catalog/rhymes`, `/catalog/books`, `/children/:id/books`, and the `/ai` routes.
 
-![Explore screen](../presentation-screenshots/slide23-4-react-activities-filter.png)  
+![Explore screen](figures/react-desktop-explore.png)  
 *Fig. 5. Explore screen showing activity cards, age and play-area filters, and direct planning actions.*
 
 ### 4.4 Milestone Observations
@@ -203,7 +203,7 @@ The Idea Helper asks for the materials on hand, the time available, the indoor o
 
 **Route and endpoints:** Opens from `/explore` and from the Today weather banner. Uses `/ai/recommendations`, `/ai/story-activity`, and `/ai/adapt`.
 
-![AI Idea Helper results](../presentation-screenshots/slide23-3-react-gemini.png)  
+![AI Idea Helper results](figures/react-desktop-ai-helper.png)  
 *Fig. 9. AI Idea Helper showing safety-checked activity recommendations and non-diagnostic framing.*
 
 ### 4.8 Account and Privacy Controls
